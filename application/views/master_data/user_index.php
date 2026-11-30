@@ -1,4 +1,7 @@
 <!-- ================= GRID DATA USER ================= -->
+<?php if (!empty($error_role)): ?>
+    <div class="alert alert-danger small"><i class="bi bi-exclamation-triangle me-1"></i><?= html_escape($error_role) ?></div>
+<?php endif; ?>
 <div class="card card-custom p-3">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h6 class="fw-bold m-0"></h6>
@@ -66,7 +69,10 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-bold"><?= translate('app_password') ?></label>
-                        <input type="password" name="password" class="form-control form-control-sm" placeholder="<?= translate('p_user_pwd') ?>" autocomplete="new-password" required>
+                        <div class="input-group input-group-sm">
+                            <input type="password" name="password" class="form-control form-control-sm" placeholder="<?= translate('p_user_pwd') ?>" autocomplete="new-password" required>
+                            <button type="button" class="btn btn-outline-secondary btn-lihat-pwd" title="Tampilkan / sembunyikan password" tabindex="-1"><i class="bi bi-eye"></i></button>
+                        </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-bold"><?= translate('hak_akses') ?></label>
@@ -77,6 +83,7 @@
                             <option value="finance"><?= translate('i18n_finance') ?></option>
                             <option value="staff_purchasing"><?= translate('i18n_purchasing_admin_penawaran') ?></option>
                             <option value="staff_gudang"><?= translate('i18n_gudang') ?></option>
+                            <option value="sales">Sales (input customer)</option>
                         </select>
                     </div>
                 </div>
@@ -111,7 +118,10 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-bold"><?= translate('app_password') ?></label>
-                        <input type="password" name="password" id="edit_password" class="form-control form-control-sm" placeholder="<?= translate('placeholder') ?>" autocomplete="new-password">
+                        <div class="input-group input-group-sm">
+                            <input type="password" name="password" id="edit_password" class="form-control form-control-sm" placeholder="<?= translate('placeholder') ?>" autocomplete="new-password">
+                            <button type="button" class="btn btn-outline-secondary btn-lihat-pwd" title="Tampilkan / sembunyikan password" tabindex="-1"><i class="bi bi-eye"></i></button>
+                        </div>
                         <small class="text-muted" style="font-size: 0.75rem;"><?= translate('text_muted') ?></small>
                     </div>
                     <div class="mb-3">
@@ -123,6 +133,7 @@
                             <option value="finance"><?= translate('i18n_finance') ?></option>
                             <option value="staff_purchasing"><?= translate('i18n_purchasing_admin_penawaran') ?></option>
                             <option value="staff_gudang"><?= translate('i18n_gudang') ?></option>
+                            <option value="sales">Sales (input customer)</option>
                         </select>
                     </div>
                 </div>
@@ -138,6 +149,19 @@
 <!-- ================= JS Khusus Halaman User (bukan bagian layout) ================= -->
 <script>
     $(document).ready(function() {
+        // Tombol mata: tampilkan / sembunyikan password yang sedang diketik
+        $(document).on('click', '.btn-lihat-pwd', function() {
+            var $inp = $(this).closest('.input-group').find('input');
+            var lihat = $inp.attr('type') === 'password';
+            $inp.attr('type', lihat ? 'text' : 'password');
+            $(this).find('i').toggleClass('bi-eye', !lihat).toggleClass('bi-eye-slash', lihat);
+        });
+        // Setiap modal ditutup, password kembali disembunyikan
+        $('#modalTambahUser, #modalEditUser').on('hidden.bs.modal', function() {
+            $(this).find('.btn-lihat-pwd').closest('.input-group').find('input').attr('type', 'password');
+            $(this).find('.btn-lihat-pwd i').removeClass('bi-eye-slash').addClass('bi-eye');
+        });
+
         var currentPage = 1;
         var currentSearch = '';
         var searchTimer = null;
@@ -150,6 +174,22 @@
         }
 
         // Render baris tabel dari data JSON
+        // Label hak akses. Role kosong = tidak tersimpan di database (user tidak bisa login)
+        var namaRole = {
+            super_admin: 'Super Admin',
+            atasan: 'Atasan',
+            finance: 'Finance',
+            staff_purchasing: 'Purchasing',
+            staff_gudang: 'Gudang',
+            sales: 'Sales'
+        };
+        function labelRole(r) {
+            if (!r) {
+                return '<span class="badge text-bg-danger">Role kosong, tidak bisa login, edit ulang</span>';
+            }
+            return '<span class="badge text-bg-light border">' + escapeHtml(namaRole[r] || r) + '</span>';
+        }
+
         function renderRows(rows, page, perPage) {
             var $tbody = $('#userTableBody');
             $tbody.empty();
@@ -167,7 +207,7 @@
                     '<td>' + no + '</td>' +
                     '<td class="fw-semibold">' + escapeHtml(user.nama) + '</td>' +
                     '<td>' + escapeHtml(user.username) + '</td>' +
-                    '<td>' + escapeHtml(user.role) + '</td>' +
+                    '<td>' + labelRole(user.role) + '</td>' +
                     '<td class="text-center">' +
                     '<button class="btn btn-sm btn-outline-warning btn-edit" data-id="' + user.id + '" title="<?= tj('update') ?>"><i class="bi bi-pencil"></i></button> ' +
                     '<button class="btn btn-sm btn-outline-danger btn-delete" data-id="' + user.id + '" data-nama="' + escapeHtml(user.nama) + '" title="<?= tj('hapus') ?>"><i class="bi bi-trash"></i></button>' +
@@ -304,7 +344,11 @@
                         $('#edit_id').val(response.data.id);
                         $('#edit_nama').val(response.data.nama);
                         $('#edit_username').val(response.data.username);
-                        $('#edit_password').val('');
+                        // Isi password yang tersimpan (bisa dilihat dengan tombol mata). Kosong = belum tersimpan.
+                        $('#edit_password').val(response.data.password_lama || '');
+                        $('#edit_password').attr('placeholder', response.data.password_lama
+                            ? ''
+                            : 'Password lama belum tersimpan (user belum login lagi). Isi untuk mengganti.');
                         $('#edit_role').val(response.data.role);
 
                         $('#modalEditUser').modal('show');

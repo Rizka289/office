@@ -18,6 +18,8 @@ $aks_label_stok = function ($r) {
 };
 // pilihan awal: handle bawaan pintu (stok terbanyak), atau nama aksesoris yang cocok dengan nama barang stok
 $aks_cocok = function ($a) use ($aks_stok) {
+  // Aksesoris item non-"pakai handle" (mis. aksesoris kaca): stok tidak dipilih otomatis
+  if (isset($a->auto_stok) && !$a->auto_stok) { return ''; }
   if (!empty($a->id_barang_default)) {
     // handle per bukaan: utamakan stok handle dengan bukaan yang sama
     $pilih = ''; $maks = 0; $pilih_sama = ''; $maks_sama = 0;
@@ -43,59 +45,120 @@ $aks_cocok = function ($a) use ($aks_stok) {
   return '';
 };
 
+// Satu baris per aksesoris: centang (ikut dikirim atau tidak), pilihan stok, qty.
+// Aksesoris yang sudah terkirim semua tetap tampil (info) tapi tidak bisa dipilih.
 $aks_baris = function ($id_detail, $induk, $kolom_tengah) use ($aks_map, $aks_stok, $aks_label_stok, $aks_cocok) {
   foreach ($aks_map[(int) $id_detail] ?? array() as $a):
-    $pilih = $aks_cocok($a); ?>
-    <tr class="table-light baris-aks">
+    $habis = (float) $a->sisa <= 0;
+    $pilih = $habis ? '' : $aks_cocok($a); ?>
+    <tr class="table-light baris-aks<?= $habis ? ' text-muted' : '' ?>" data-id-detail="<?= (int) $id_detail ?>">
       <td class="ps-4">
-        <i class="bi bi-arrow-return-right text-muted"></i> <?= html_escape($a->nama) ?>
-        <div class="muted"><?= (int) $a->id < 0 ? 'Handle bawaan pintu' : 'Aksesoris paket' ?> &middot; total <?= (float) $a->qty ?>, sudah dikirim <?= (float) $a->terkirim ?></div>
+        <div class="form-check mb-0">
+          <input type="checkbox" class="form-check-input aks-cek" id="aks_cek_<?= (int) $a->id ?>" name="aks_pilih[<?= (int) $a->id ?>]" value="1" <?= $habis ? 'disabled' : '' ?>>
+          <label class="form-check-label" for="aks_cek_<?= (int) $a->id ?>">
+            <i class="bi bi-arrow-return-right text-muted"></i> <?= html_escape($a->nama) ?>
+          </label>
+        </div>
+        <div class="muted">
+          <?= (int) $a->id < 0 ? 'Handle bawaan pintu' : 'Aksesoris SO' ?> &middot; total <?= (float) $a->qty ?>,
+          sudah dikirim <?= (float) $a->terkirim ?>,
+          <?= $habis ? '<span class="text-success">sudah terkirim semua</span>' : '<b>sisa ' . (float) $a->sisa . '</b>' ?>
+        </div>
       </td>
       <td colspan="<?= (int) $kolom_tengah ?>">
-        <select name="aks_stok[<?= (int) $a->id ?>]" class="form-select form-select-sm">
-          <option value="">- tidak potong stok (aksesoris tidak dari gudang) -</option>
-          <?php foreach ($aks_stok as $r): ?>
-            <option value="<?= html_escape($r->kunci) ?>" <?= $r->kunci === $pilih ? 'selected' : '' ?>><?= html_escape($aks_label_stok($r)) ?></option>
-          <?php endforeach; ?>
-        </select>
-        <?php if (!$aks_stok): ?><div class="muted text-danger">Tidak ada stok di gudang. Isi dulu lewat PO Bahan / Stok Opname, atau kirim tanpa potong stok.</div><?php endif; ?>
+        <?php if (!$habis): ?>
+          <select name="aks_stok[<?= (int) $a->id ?>]" class="form-select form-select-sm aks-stok">
+            <option value="">- tidak potong stok (aksesoris tidak dari gudang) -</option>
+            <?php foreach ($aks_stok as $r): ?>
+              <option value="<?= html_escape($r->kunci) ?>" <?= $r->kunci === $pilih ? 'selected' : '' ?>><?= html_escape($aks_label_stok($r)) ?></option>
+            <?php endforeach; ?>
+          </select>
+        <?php endif; ?>
       </td>
       <td>
-        <input type="number" name="aks_qty[<?= (int) $a->id ?>]" class="form-control form-control-sm text-end in-aks" min="0" step="1"
-               max="<?= (float) $a->sisa ?>" value="0"
-               data-induk="<?= html_escape($induk) ?>" data-total="<?= (float) $a->qty ?>" data-sisa="<?= (float) $a->sisa ?>" data-item="<?= (float) $a->qty_item ?>"
-               <?php if (!empty($a->opsi)): ?>data-opsi="<?= html_escape($a->opsi) ?>" data-per="<?= (float) $a->per ?>" data-seg="<?= html_escape(json_encode($a->seg)) ?>"<?php endif; ?>>
+        <?php if (!$habis): ?>
+          <input type="number" name="aks_qty[<?= (int) $a->id ?>]" class="form-control form-control-sm text-end in-aks" min="0" step="1"
+                 max="<?= (float) $a->sisa ?>" value="0"
+                 data-induk="<?= html_escape($induk) ?>" data-total="<?= (float) $a->qty ?>" data-sisa="<?= (float) $a->sisa ?>"
+                 data-item="<?= (float) $a->qty_item ?>" data-item-kirim="<?= (float) ($a->qty_item_kirim ?? 0) ?>"
+                 <?php if (!empty($a->opsi)): ?>data-opsi="<?= html_escape($a->opsi) ?>" data-per="<?= (float) $a->per ?>" data-seg="<?= html_escape(json_encode($a->seg)) ?>"<?php endif; ?>>
+        <?php else: ?>
+          <div class="text-end small">-</div>
+        <?php endif; ?>
       </td>
     </tr>
   <?php endforeach;
 };
 
-// Qty aksesoris otomatis mengikuti qty barang yang dikirim (proporsional), selama belum diubah manual
+// - Qty aksesoris otomatis mengikuti qty barang yang dikirim (proporsional ke sisa), selama belum diubah manual.
+// - Kirim barang terakhir (sisa barang habis) -> semua sisa aksesoris ikut.
+// - Centang = ikut dikirim. Tidak dicentang -> qty 0 & stok tidak dipotong.
+// - Aksesoris bisa dikirim sendiri (barang qty 0): centang lalu isi qty.
 $aks_script = <<<'JS'
 <script>
   (function () {
     var aks = document.querySelectorAll('.in-aks');
     if (!aks.length) { return; }
-    function hitung(el) {
-      if (el.dataset.manual) { return; }
+    // tandai form yang memakai centang aksesoris
+    var f = aks[0].form;
+    if (f && !f.querySelector('input[name="aks_mode_pilih"]')) {
+      var m = document.createElement('input'); m.type = 'hidden'; m.name = 'aks_mode_pilih'; m.value = '1'; f.appendChild(m);
+    }
+    function baris(el) { return el.closest('tr'); }
+    function cek(el) { return baris(el).querySelector('.aks-cek'); }
+    function stok(el) { return baris(el).querySelector('.aks-stok'); }
+    function otomatis(el) {
       var induk = document.querySelector('[name="' + el.dataset.induk + '"]');
-      var q = induk ? (Number(induk.value) || 0) : 0, item = Number(el.dataset.item) || 0, v;
+      var q = induk ? (Number(induk.value) || 0) : 0, item = Number(el.dataset.item) || 0;
+      var sisa = Number(el.dataset.sisa) || 0, v;
+      if (q <= 0) { return 0; }
       if (el.dataset.seg) {
         // pintu per bukaan: ikuti urutan stok yang keluar (sama dengan pemotongan stok pintu)
-        var seg = JSON.parse(el.dataset.seg), sisa = q, n = 0;
+        var seg = JSON.parse(el.dataset.seg), s = q, n = 0;
         seg.forEach(function (x) {
-          var ambil = Math.min(sisa, Number(x[1]) || 0);
-          if (ambil > 0) { if (x[0] === el.dataset.opsi) { n += ambil; } sisa -= ambil; }
+          var ambil = Math.min(s, Number(x[1]) || 0);
+          if (ambil > 0) { if (x[0] === el.dataset.opsi) { n += ambil; } s -= ambil; }
         });
         v = Math.round(n * (Number(el.dataset.per) || 1));
       } else {
-        v = item > 0 ? Math.round(Number(el.dataset.total) * Math.min(1, q / item)) : 0;
+        var sisaItem = item - (Number(el.dataset.itemKirim) || 0);
+        // barang terakhir dikirim -> bawa semua sisa aksesoris
+        v = (sisaItem > 0 && q >= sisaItem - 0.0001) ? sisa
+          : (item > 0 ? Math.round(Number(el.dataset.total) * Math.min(1, q / item)) : 0);
       }
-      el.value = Math.max(0, Math.min(v, Number(el.dataset.sisa) || 0));
+      return Math.max(0, Math.min(v, sisa));
+    }
+    function terapkan(el, aktif) {
+      var c = cek(el), s = stok(el);
+      c.checked = aktif;
+      el.readOnly = !aktif;
+      if (s) { s.disabled = !aktif; }
+      baris(el).classList.toggle('opacity-50', !aktif);
+      if (!aktif) { el.value = 0; }
+      el.dispatchEvent(new CustomEvent('aks-ubah', { bubbles: true }));
+    }
+    function hitung(el) {
+      if (el.dataset.manual) { return; }
+      var v = otomatis(el);
+      el.value = v;
+      terapkan(el, v > 0);
     }
     aks.forEach(function (el) {
       hitung(el);
-      el.addEventListener('input', function () { el.dataset.manual = '1'; });
+      el.addEventListener('input', function () {
+        el.dataset.manual = '1';
+        var v = Number(el.value) || 0, sisa = Number(el.dataset.sisa) || 0;
+        if (v > sisa) { el.value = sisa; }
+        el.dispatchEvent(new CustomEvent('aks-ubah', { bubbles: true }));
+      });
+      cek(el).addEventListener('change', function () {
+        el.dataset.manual = '1';   // dipilih sendiri: tidak lagi mengikuti qty barang
+        if (this.checked) {
+          var v = otomatis(el);
+          el.value = v > 0 ? v : (Number(el.dataset.sisa) || 0);
+        }
+        terapkan(el, this.checked);
+      });
       var induk = document.querySelector('[name="' + el.dataset.induk + '"]');
       if (induk) { induk.addEventListener('input', function () { hitung(el); }); }
     });

@@ -1,7 +1,7 @@
 <?php
 defined('BASEPATH') or exit('No direct script access allowed');
 
-class Stok_riwayat extends CI_Controller
+class Stok_riwayat extends MY_Controller
 {
     // Role yang boleh menghapus riwayat (SESUAIKAN dengan nama role di sistem kamu)
     private $role_boleh_hapus = ['super_admin', 'admin'];
@@ -9,7 +9,8 @@ class Stok_riwayat extends CI_Controller
     public function __construct()
     {
         parent::__construct();
-        // Adjust model loading or authentication checks as per your project standard
+        // Kartu stok: wajib login; admin, atasan, purchasing & gudang
+        $this->requireRole(['super_admin', 'atasan', 'staff_purchasing', 'staff_gudang']);
         $this->load->model('Stok_riwayat_model');
     }
 

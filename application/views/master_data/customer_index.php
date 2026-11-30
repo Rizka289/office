@@ -1,7 +1,27 @@
+<?php
+$is_sales    = !empty($is_sales);
+$ada_pemilik = !empty($ada_pemilik);
+$sales_list  = isset($sales_list) ? $sales_list : array();
+$tampil_pemilik = !$is_sales && $ada_pemilik;   // kolom & pilihan "Diinput oleh" hanya untuk admin
+$jml_kolom   = $tampil_pemilik ? 6 : 5;
+// Pilihan pemilik (admin): kosong = saya sendiri
+$opsi_pemilik = function ($kosong) use ($sales_list) {
+    $h = '<option value="">' . html_escape($kosong) . '</option>';
+    foreach ($sales_list as $u) {
+        $h .= '<option value="' . (int) $u->id . '">' . html_escape($u->nama) . '</option>';
+    }
+    return $h;
+};
+?>
 <!-- ================= GRID DATA CUSTOMER ================= -->
 <div class="card card-custom p-3">
     <div class="d-flex justify-content-between align-items-center mb-3">
-        <h6 class="fw-bold m-0"></h6>
+        <h6 class="fw-bold m-0">
+            <?php if ($is_sales): ?>
+                <i class="bi bi-person-badge me-1"></i>Customer saya
+                <div class="small text-muted fw-normal">Hanya customer yang Anda input sendiri yang tampil di sini.</div>
+            <?php endif; ?>
+        </h6>
         <!-- Trigger Modal Tambah Customer -->
         <button type="button" class="btn btn-sm btn-brand" data-bs-toggle="modal" data-bs-target="#modalTambahCustomer">
             <i class="bi bi-plus-lg"></i> <?= translate('add') ?>
@@ -16,6 +36,22 @@
                 <input type="text" id="searchCustomer" class="form-control" placeholder="<?= translate('p_search_sup') ?>">
             </div>
         </div>
+        <?php if ($tampil_pemilik): ?>
+            <div class="col-md-4">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white"><i class="bi bi-person-badge"></i></span>
+                    <select id="filterPemilik" class="form-select">
+                        <option value="">Semua (diinput oleh siapa pun)</option>
+                        <?php foreach ($sales_list as $u): ?>
+                            <option value="<?= (int) $u->id ?>"><?= html_escape($u->nama) ?></option>
+                        <?php endforeach; ?>
+                        <option value="0">Belum ada pemilik</option>
+                    </select>
+                </div>
+            </div>
+        <?php elseif (!$ada_pemilik): ?>
+            <div class="col-md-8 small text-warning"><i class="bi bi-exclamation-triangle me-1"></i>Kolom pemilik customer belum dibuat: jalankan <b>customer_sales.sql</b>.</div>
+        <?php endif; ?>
     </div>
 
     <div class="table-responsive">
@@ -26,12 +62,13 @@
                     <th><?= translate('nama') ?></th>
                     <th><?= translate('kontak') ?></th>
                     <th><?= translate('alamat') ?></th>
+                    <?php if ($tampil_pemilik): ?><th>Diinput oleh</th><?php endif; ?>
                     <th class="text-center"><?= translate('aksi') ?></th>
                 </tr>
             </thead>
             <tbody id="customerTableBody">
                 <tr>
-                    <td colspan="5" class="text-center text-muted"><?= translate('i18n_memuat_data') ?></td>
+                    <td colspan="<?= $jml_kolom ?>" class="text-center text-muted"><?= translate('i18n_memuat_data') ?></td>
                 </tr>
             </tbody>
         </table>
@@ -68,6 +105,12 @@
                         <label class="form-label small fw-bold"><?= translate('alamat') ?></label>
                         <textarea name="alamat" class="form-control form-control-sm" rows="3" placeholder="<?= translate('p_alamat') ?>" autocomplete="off" required></textarea>
                     </div>
+                    <?php if ($tampil_pemilik): ?>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">Pemilik (sales)</label>
+                            <select name="created_by" class="form-select form-select-sm"><?= $opsi_pemilik('- saya sendiri -') ?></select>
+                        </div>
+                    <?php endif; ?>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal"><?= translate('btn_batal') ?></button>
@@ -102,6 +145,13 @@
                         <label class="form-label small fw-bold"><?= translate('alamat') ?></label>
                         <textarea name="alamat" id="edit_alamat" class="form-control form-control-sm" rows="3" placeholder="<?= translate('i18n_masukkan_alamat') ?>" required></textarea>
                     </div>
+                    <?php if ($tampil_pemilik): ?>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">Pemilik (sales)</label>
+                            <select name="created_by" id="edit_created_by" class="form-select form-select-sm"><?= $opsi_pemilik('- belum ada pemilik -') ?></select>
+                            <div class="form-text">Pindahkan customer ke sales lain kalau perlu.</div>
+                        </div>
+                    <?php endif; ?>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal"><?= translate('btn_batal') ?></button>
@@ -117,6 +167,8 @@
     $(document).ready(function() {
         var currentPage = 1;
         var currentSearch = '';
+        var jmlKolom = <?= (int) $jml_kolom ?>;
+        var tampilPemilik = <?= $tampil_pemilik ? 'true' : 'false' ?>;
         var searchTimer = null;
 
         // Ambil url list_data sekali saja
@@ -181,7 +233,7 @@
 
             if (!rows || rows.length === 0) {
                 var emptyMessage = "<?= translate('p_customer'); ?>";
-                $tbody.append('<tr><td colspan="5" class="text-center text-muted">' + emptyMessage + '</td></tr>');
+                $tbody.append('<tr><td colspan="' + jmlKolom + '" class="text-center text-muted">' + emptyMessage + '</td></tr>');
                 return;
             }
 
@@ -193,6 +245,7 @@
                     '<td class="fw-semibold">' + escapeHtml(cus.nama) + '</td>' +
                     '<td>' + escapeHtml(cus.kontak) + '</td>' +
                     '<td>' + escapeHtml(cus.alamat) + '</td>' +
+                    (tampilPemilik ? '<td>' + (cus.nama_pemilik ? escapeHtml(cus.nama_pemilik) : '<span class="text-muted">-</span>') + '</td>' : '') +
                     '<td class="text-center">' +
                     '<button class="btn btn-sm btn-outline-warning btn-edit" data-id="' + cus.id + '" title="<?= tj('update') ?>"><i class="bi bi-pencil"></i></button> ' +
                     '<button class="btn btn-sm btn-outline-danger btn-delete" data-id="' + cus.id + '" data-nama="' + escapeHtml(cus.nama) + '" title="<?= tj('hapus') ?>"><i class="bi bi-trash"></i></button>' +
@@ -235,7 +288,8 @@
                 type: 'GET',
                 data: {
                     page: page,
-                    search: search
+                    search: search,
+                    pemilik: $('#filterPemilik').length ? $('#filterPemilik').val() : ''
                 },
                 dataType: 'JSON',
                 success: function(response) {
@@ -247,17 +301,22 @@
                         var end = Math.min(response.current_page * response.per_page, response.total);
                         $('#customerInfo').text('<?= tj('i18n_menampilkan') ?> ' + start + '-' + end + ' <?= tj('i18n_dari_lc') ?> ' + response.total + ' <?= tj('i18n_data_lc') ?>');
                     } else {
-                        $('#customerTableBody').html('<tr><td colspan="5" class="text-center text-danger"><?= tj('i18n_gagal_memuat_data') ?></td></tr>');
+                        $('#customerTableBody').html('<tr><td colspan="' + jmlKolom + '" class="text-center text-danger">' + escapeHtml(response.message || '<?= tj('i18n_gagal_memuat_data') ?>') + '</td></tr>');
                     }
                 },
                 error: function() {
-                    $('#customerTableBody').html('<tr><td colspan="5" class="text-center text-danger"><?= tj('i18n_terjadi_kesalahan_saat_memuat_data') ?></td></tr>');
+                    $('#customerTableBody').html('<tr><td colspan="' + jmlKolom + '" class="text-center text-danger"><?= tj('i18n_terjadi_kesalahan_saat_memuat_data') ?></td></tr>');
                 }
             });
         }
 
         // Muat data pertama kali (page 1, tanpa search)
         loadData(1, '');
+
+        // Filter pemilik (admin)
+        $('#filterPemilik').on('change', function() {
+            loadData(1, currentSearch);
+        });
 
         // Klik tombol pagination
         $(document).on('click', '#customerPagination a.page-link', function(e) {
@@ -283,7 +342,7 @@
         // (jangan ikut mengosongkan field CSRF, hanya field input data)
         $('#modalTambahCustomer').on('show.bs.modal hidden.bs.modal', function() {
             $('#formTambahCustomer')[0].reset();
-            $('#formTambahCustomer input:not(.csrf-field), #formTambahCustomer textarea').val('');
+            $('#formTambahCustomer input:not(.csrf-field), #formTambahCustomer textarea, #formTambahCustomer select').val('');
         });
 
         // Hanya izinkan angka pada semua field kontak (tambah & edit)
@@ -336,6 +395,13 @@
                         $('#edit_nama').val(response.data.nama);
                         $('#edit_kontak').val(response.data.kontak);
                         $('#edit_alamat').val(response.data.alamat);
+                        var pemilik = response.data.created_by ? String(response.data.created_by) : '';
+                        var $selPemilik = $('#edit_created_by');
+                        // pemilik bukan sales (mis. admin) -> tambahkan sebagai pilihan supaya tidak terhapus saat simpan
+                        if (pemilik && $selPemilik.length && !$selPemilik.find('option[value="' + pemilik + '"]').length) {
+                            $selPemilik.append($('<option>').val(pemilik).text(response.data.nama_pemilik || ('User #' + pemilik)));
+                        }
+                        $selPemilik.val(pemilik);
 
                         $('#modalEditCustomer').modal('show');
                     } else {

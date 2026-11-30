@@ -22,6 +22,16 @@ foreach ($items as $it) {
 }
 $pct_total = $tot_qty > 0 ? min(100, round($tot_kirim / $tot_qty * 100)) : 0;
 
+// Aksesoris yang belum dikirim -> surat jalan masih bisa dibuat (aksesoris bisa dikirim terpisah)
+$aks_kirim     = isset($aks_kirim) ? $aks_kirim : array();
+$sisa_aks_total = 0;
+foreach ($aks_kirim as $ak) {
+  $sisa_aks_total += (float) $ak->sisa;
+}
+if ($sisa_aks_total > 0) {
+  $ada['kirim'] = true;
+}
+
 // Hak akses (dari controller Pemenuhan::$izin)
 $izin       = isset($izin) ? $izin : array();
 $bisa_atur  = $bisa_proses && !empty($izin['atur']);
@@ -181,6 +191,63 @@ $tombol_po = function ($id, $aksi, $label, $kelas, $tanya) use ($kembali) {
                 <div class="mini-bar"><div style="width:<?= $pct ?>%"></div></div>
               </td>
             </tr>
+            <?php
+              // Aksesoris & detail kaca dari SO (sama dengan halaman detail SO)
+              $anak    = isset($anak_so[$id]) ? $anak_so[$id] : array('aksesoris' => array(), 'kaca' => array());
+              $aks_it  = $anak['aksesoris'];
+              $kaca_it = $anak['kaca'];
+              if ($aks_it || $kaca_it):
+            ?>
+              <tr class="pm-anak">
+                <td></td>
+                <td colspan="7" class="pt-0 pb-3">
+                  <div class="row g-3">
+                    <?php if ($aks_it): ?>
+                      <div class="col-lg-6">
+                        <div class="small fw-semibold mb-1"><i class="bi bi-plus-square me-1"></i><?= translate('aksesoris') ?> (<?= count($aks_it) ?>)</div>
+                        <table class="table table-sm table-borderless small mb-0 bg-light rounded">
+                          <thead><tr class="muted"><th class="fw-normal"><?= translate('nama') ?></th><th class="fw-normal text-end"><?= translate('qty') ?></th><th class="fw-normal text-end"><?= translate('harga') ?></th><th class="fw-normal text-end"><?= translate('subtotal') ?></th><th class="fw-normal text-end"><?= translate('kirim') ?></th></tr></thead>
+                          <tbody>
+                            <?php foreach ($aks_it as $a):
+                              $ak = $aks_kirim[(int) $a->id] ?? null; ?>
+                              <tr>
+                                <td><?= html_escape($a->nama) ?></td>
+                                <td class="text-end"><?= $num($a->qty ?? 0) ?></td>
+                                <td class="text-end"><?= $rp($a->harga ?? 0) ?></td>
+                                <td class="text-end fw-semibold"><?= $rp($a->total_harga ?? 0) ?></td>
+                                <td class="text-end text-nowrap">
+                                  <?php if ($ak): ?>
+                                    <span class="<?= (float) $ak->sisa <= 0 ? 'text-success' : '' ?>"><?= $num($ak->terkirim) ?> / <?= $num($ak->qty) ?></span>
+                                  <?php else: ?>-<?php endif; ?>
+                                </td>
+                              </tr>
+                            <?php endforeach; ?>
+                          </tbody>
+                        </table>
+                      </div>
+                    <?php endif; ?>
+                    <?php if ($kaca_it): ?>
+                      <div class="col-lg-6">
+                        <div class="small fw-semibold mb-1"><i class="bi bi-plus-square me-1"></i><?= translate('B_detail_kaca') ?> (<?= count($kaca_it) ?>)</div>
+                        <table class="table table-sm table-borderless small mb-0 bg-light rounded">
+                          <thead><tr class="muted"><th class="fw-normal"><?= translate('nama') ?></th><th class="fw-normal text-end"><?= translate('qty') ?></th><th class="fw-normal text-end"><?= translate('harga') ?></th><th class="fw-normal text-end"><?= translate('subtotal') ?></th></tr></thead>
+                          <tbody>
+                            <?php foreach ($kaca_it as $k): ?>
+                              <tr>
+                                <td><?= html_escape($k->nama) ?></td>
+                                <td class="text-end"><?= $num($k->luas ?? 0) ?></td>
+                                <td class="text-end"><?= $rp($k->harga ?? 0) ?></td>
+                                <td class="text-end fw-semibold"><?= $rp($k->total_harga ?? 0) ?></td>
+                              </tr>
+                            <?php endforeach; ?>
+                          </tbody>
+                        </table>
+                      </div>
+                    <?php endif; ?>
+                  </div>
+                </td>
+              </tr>
+            <?php endif; ?>
           <?php endforeach; ?>
         </tbody>
       </table>
@@ -216,6 +283,9 @@ $tombol_po = function ($id, $aksi, $label, $kelas, $tanya) use ($kembali) {
           <a href="<?= site_url('pemenuhan/sj_buat/' . (int) $h->id) ?>" class="btn btn-success btn-sm <?= $ada['kirim'] ? '' : 'disabled' ?>">
             <i class="bi bi-box-seam me-1"></i><?= translate('i18n_buat_surat_jalan') ?>
           </a>
+          <?php if ($sisa_aks_total > 0): ?>
+            <span class="small muted align-self-center"><i class="bi bi-info-circle me-1"></i>Masih ada <?= $num($sisa_aks_total) ?> aksesoris yang belum dikirim.</span>
+          <?php endif; ?>
         <?php endif; ?>
       </div>
     </div>

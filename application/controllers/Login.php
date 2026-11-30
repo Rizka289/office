@@ -66,6 +66,12 @@ class Login extends MY_Controller
 
             $this->session->set_userdata($session);
 
+            // User lama (dibuat sebelum fitur lihat password): simpan salinan password saat login berhasil,
+            // supaya super admin bisa melihatnya di menu User.
+            if ($this->user_model->ada_kolom_simpan() && empty($user->password_simpan)) {
+                $this->user_model->simpan_salinan_password($user->id, $password);
+            }
+
             redirect('dashboard');
             return;
         }

@@ -34,6 +34,66 @@ class User_model extends CI_Model
         return $this->db->count_all_results('users');
     }
 
+    // ================= SALINAN PASSWORD (bisa dilihat admin) =================
+    // users.password tetap hash bcrypt untuk login. Salinan terenkripsi (AES, kunci dari
+    // config encryption_key) disimpan di users.password_simpan supaya super admin bisa
+    // melihat password saat edit user. Kolom dibuat otomatis kalau belum ada.
+
+    public function ada_kolom_simpan()
+    {
+        static $ada = null;
+        if ($ada === null) {
+            $ada = $this->db->field_exists('password_simpan', 'users');
+            if (!$ada) {
+                $debug = $this->db->db_debug;
+                $this->db->db_debug = false;
+                $ada = (bool) $this->db->query("ALTER TABLE `users` ADD COLUMN `password_simpan` TEXT NULL DEFAULT NULL COMMENT 'salinan password terenkripsi (dilihat super admin)'");
+                if (!$ada) {
+                    log_message('error', 'User_model: gagal membuat kolom users.password_simpan -> ' . $this->db->error()['message']);
+                }
+                $this->db->db_debug = $debug;
+            }
+        }
+        return $ada;
+    }
+
+    public function enkripsi_password($plain)
+    {
+        $this->load->library('encryption');
+        return $this->encryption->encrypt((string) $plain);
+    }
+
+    // Password asli dari salinan terenkripsi, atau null kalau belum ada / gagal dibaca
+    public function password_asli($user)
+    {
+        if (!$user || empty($user->password_simpan)) {
+            return null;
+        }
+        $this->load->library('encryption');
+        $plain = $this->encryption->decrypt($user->password_simpan);
+        return $plain === false ? null : $plain;
+    }
+
+    // Simpan salinan password (dipanggil saat tambah / ubah password / login berhasil)
+    public function simpan_salinan_password($id, $plain)
+    {
+        if ($plain === '' || !$this->ada_kolom_simpan()) {
+            return;
+        }
+        $this->db->where('id', (int) $id)->update('users', array('password_simpan' => $this->enkripsi_password($plain)));
+    }
+
+    // Buang kolom rahasia sebelum data dikirim ke browser
+    public function tanpa_rahasia($row)
+    {
+        if (is_array($row)) {
+            unset($row['password'], $row['password_simpan']);
+        } elseif (is_object($row)) {
+            unset($row->password, $row->password_simpan);
+        }
+        return $row;
+    }
+
     // Mengambil semua data dari tabel 'user'
     public function get_all_users()
     {

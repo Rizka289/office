@@ -55,14 +55,16 @@ $dropship = $h->jenis === 'dropship';
         <tr><th style="width:5%">No</th><th>Barang</th><th style="width:10%">Qty</th><th style="width:30%">Keterangan</th></tr>
       </thead>
       <tbody>
-        <?php $no = 1; foreach ($items as $it): ?>
+        <?php $no = 1; foreach ($items as $it):
+          $aks_saja = (float) $it->qty_kirim <= 0;
+          if ($aks_saja && empty($it->aksesoris_kirim)) { continue; } ?>
           <tr>
             <td class="c"><?= $no++ ?></td>
             <td><strong><?= html_escape($it->p_nama) ?></strong>
               <?php if ($isi($it->finishing ?? '')): ?><div class="muted"><?= html_escape($it->finishing) ?></div><?php endif; ?>
             </td>
-            <td class="c"><?= $num($it->qty_kirim) ?></td>
-            <td></td>
+            <td class="c"><?= $aks_saja ? '-' : $num($it->qty_kirim) ?></td>
+            <td><?= $aks_saja ? '<span class="muted">Barang tidak ikut dikirim di surat jalan ini, hanya aksesoris</span>' : '' ?></td>
           </tr>
           <?php foreach (($it->aksesoris_kirim ?? array()) as $ak): ?>
             <tr class="aks">

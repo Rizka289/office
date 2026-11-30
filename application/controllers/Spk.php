@@ -5,6 +5,8 @@ class Spk extends MY_Controller
     public function __construct()
     {
         parent::__construct();
+        // SPK produksi & material: wajib login; admin, atasan, purchasing & gudang
+        $this->requireRole(['super_admin', 'atasan', 'staff_purchasing', 'staff_gudang']);
         $this->load->model('Spk_model');
         $this->load->helper(array('url', 'form'));
         $this->load->library('session');

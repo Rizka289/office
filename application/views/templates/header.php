@@ -260,6 +260,11 @@
      *
      * Sesuaikan nama role di 'roles' dengan nilai yang disimpan di session
      * (lihat MY_Controller::requireRole(), mis. 'super_admin', 'staff_purchasing').
+     *
+     * Ringkasan menu per role:
+     *   sales        : Master Data > Customer (hanya customer yang ia input sendiri)
+     *   staff_gudang : Proses Pesanan, Konsinyasi, Purchase Order (lihat), Penerimaan Barang,
+     *                  Surat Jalan, Stok Barang, Kartu Stok, Stok Opname, SPK Pesanan, SPK (material)
      */
     $menu_groups = [
 
@@ -267,7 +272,7 @@
             'key'   => 'master',
             'label' => translate('menu_master'),
             'icon'  => 'bi-database-fill-gear',
-            'roles' => ['super_admin', 'staff_purchasing'], // purchasing hanya melihat menu Supplier (item lain tetap super_admin)
+            'roles' => ['super_admin', 'staff_purchasing', 'sales'], // purchasing: Supplier; sales: Customer (miliknya sendiri)
             'items' => [
                 [
                     'key'   => 'user',
@@ -288,7 +293,7 @@
                     'label' => translate('menu_customer'),
                     'icon'  => 'bi-people',
                     'url'   => 'customer',
-                    'roles' => ['super_admin'],
+                    'roles' => ['super_admin', 'sales'],
                 ],
             ],
         ],
@@ -481,21 +486,21 @@
                     'label' => translate('sb'),
                     'icon'  => 'bi bi-clipboard-fill',
                     'url'   => 'stok',
-                    'roles' => ['super_admin', 'staff_purchasing'],
+                    'roles' => ['super_admin', 'staff_purchasing', 'staff_gudang'],
                 ],
                 [
                     'key'   => 'stok_riwayat',
                     'label' => translate('ks'),
                     'icon'  => 'bi bi-clipboard-fill',
                     'url'   => 'stok_riwayat',
-                    'roles' => ['super_admin', 'staff_purchasing'],
+                    'roles' => ['super_admin', 'staff_purchasing', 'staff_gudang'],
                 ],
                 [
                     'key'   => 'stok_opname',
                     'label' => translate('so'),
                     'icon'  => 'bi bi-clipboard-fill',
                     'url'   => 'stok_opname',
-                    'roles' => ['super_admin', 'staff_purchasing'],
+                    'roles' => ['super_admin', 'staff_purchasing', 'staff_gudang'],
                 ],
             ],
         ],
@@ -517,7 +522,7 @@
                     'label' => translate('spk'),
                     'icon'  => 'bi bi-clipboard-fill',
                     'url'   => 'spk',
-                    'roles' => ['super_admin', 'staff_purchasing'],
+                    'roles' => ['super_admin', 'staff_purchasing', 'staff_gudang'],
                 ],
               
             ],

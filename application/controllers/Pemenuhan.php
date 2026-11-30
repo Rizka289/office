@@ -145,6 +145,24 @@ class Pemenuhan extends MY_Controller
         $data['sj_list']       = $this->Pemenuhan_model->get_sj_list($h->id);
         $data['supplier_list'] = $this->Supplier_model->get_aktif();
         $data['bisa_proses']   = $this->_status_proses($h);
+
+        // Aksesoris: qty terkirim / sisa per aksesoris (dari surat jalan)
+        $data['aks_kirim'] = array();
+        foreach ($this->Pemenuhan_model->get_aksesoris_so(array_map(function ($it) { return (int) $it->id; }, $data['items'])) as $list) {
+            foreach ($list as $a) {
+                $data['aks_kirim'][(int) $a->id] = $a;
+            }
+        }
+
+        // Aksesoris & detail kaca per item, diambil dari SO (sama seperti halaman detail SO)
+        $data['anak_so'] = array();
+        $so_lengkap = $this->Sales_order_model->get_so_lengkap($h->id);
+        foreach ($so_lengkap ? $so_lengkap['items'] : array() as $it) {
+            $data['anak_so'][(int) $it->id] = array(
+                'aksesoris' => (array) ($it->aksesoris ?? array()),
+                'kaca'      => (array) ($it->kaca ?? array()),
+            );
+        }
         $this->_view('pemenuhan/so', $data);
     }
 
@@ -681,9 +699,20 @@ class Pemenuhan extends MY_Controller
         if (!$this->_status_proses($h)) {
             return $this->_tolak($h->id, translate('i18n_so_harus_berstatus_dikonfirmasi_produksi_3'));
         }
+        $semua = $this->Pemenuhan_model->get_items($h->id);
+        $data  = array();
+        // Aksesoris semua item SO + sisa yang belum dikirim (SJ bisa dibuat berkali-kali)
+        $this->_data_aksesoris($data, array_map(function ($it) { return (int) $it->id; }, $semua));
+
+        // Item yang tampil: barang siap kirim, ATAU masih ada aksesoris yang belum dikirim
         $items = array();
-        foreach ($this->Pemenuhan_model->get_items($h->id) as $it) {
-            if ($it->p_siap_kirim > 0) {
+        foreach ($semua as $it) {
+            $sisa_aks = 0;
+            foreach ($data['aks_map'][(int) $it->id] ?? array() as $a) {
+                $sisa_aks += (float) $a->sisa;
+            }
+            $it->p_sisa_aks = $sisa_aks;
+            if ($it->p_siap_kirim > 0 || $sisa_aks > 0) {
                 $items[] = $it;
             }
         }
@@ -693,7 +722,23 @@ class Pemenuhan extends MY_Controller
         $data['title'] = translate('i18n_buat_surat_jalan');
         $data['h']     = $h;
         $data['items'] = $items;
-        $this->_data_aksesoris($data, array_map(function ($it) { return (int) $it->id; }, $items));
+
+        // Cadangan kalau tabel pm_sj_aksesoris belum dibuat: aksesoris SO hanya ditampilkan (tidak tercatat)
+        $data['aks_so'] = array();
+        if (!$data['aks_aktif']) {
+            $so_lengkap = $this->Sales_order_model->get_so_lengkap($h->id);
+            foreach ($so_lengkap ? $so_lengkap['items'] : array() as $it) {
+                $list = array();
+                foreach ((array) ($it->aksesoris ?? array()) as $a) {
+                    if (trim((string) $a->nama) !== '' && (float) $a->qty > 0) {
+                        $list[] = $a;
+                    }
+                }
+                if ($list) {
+                    $data['aks_so'][(int) $it->id] = $list;
+                }
+            }
+        }
         $this->_view('pemenuhan/sj_form', $data);
     }
 
@@ -709,8 +754,18 @@ class Pemenuhan extends MY_Controller
             'no_kendaraan' => mb_substr(trim((string) $this->input->post('no_kendaraan', true)), 0, 30),
             'catatan'      => trim((string) $this->input->post('catatan', true)),
         );
+        // Kirim sebagian: hanya item yang dicentang (pilih[id_so_detail]) yang ikut surat jalan.
+        // Item yang tidak dicentang tetap "siap kirim" dan bisa dibuatkan SJ berikutnya.
+        $pakai_pilih = (bool) $this->input->post('mode_pilih');
+        $pilih       = array();
+        foreach ((array) $this->input->post('pilih') as $k => $v) {
+            $pilih[(int) $k] = true;
+        }
         $qty = array();
         foreach ((array) $this->input->post('qty') as $k => $v) {
+            if ($pakai_pilih && !isset($pilih[(int) $k])) {
+                continue;
+            }
             $qty[(int) $k] = (float) $v;
         }
         $hasil = $this->Pemenuhan_model->simpan_sj($h->id, $hdr, $qty, $this->_id_user(), $this->_baca_aksesoris());
@@ -795,8 +850,14 @@ class Pemenuhan extends MY_Controller
     {
         $qty   = (array) $this->input->post('aks_qty');
         $kunci = (array) $this->input->post('aks_stok');
+        // Form dengan centang per aksesoris: yang tidak dicentang = tidak ikut dikirim
+        $pakai_pilih = (bool) $this->input->post('aks_mode_pilih');
+        $pilih       = (array) $this->input->post('aks_pilih');
         $hasil = array();
         foreach ($qty as $id => $q) {
+            if ($pakai_pilih && empty($pilih[$id])) {
+                $q = 0;
+            }
             $hasil[(int) $id] = array(
                 'qty'   => (float) str_replace(',', '.', (string) $q),
                 'kunci' => (string) ($kunci[$id] ?? ''),

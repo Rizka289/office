@@ -1,7 +1,7 @@
 <?php
 defined('BASEPATH') OR exit('No direct script access allowed');
 
-class Stok_opname extends CI_Controller {
+class Stok_opname extends MY_Controller {
 
     // Daftar opsi yang valid (harus sama dengan <option> di view)
     private $opsi_valid = ['bukaan_kanan', 'bukaan_kiri', 'aksesoris', 'bahan'];
@@ -9,6 +9,8 @@ class Stok_opname extends CI_Controller {
     public function __construct()
     {
         parent::__construct();
+        // Stok opname / tambah stok: wajib login; admin, purchasing & gudang
+        $this->requireRole(['super_admin', 'staff_purchasing', 'staff_gudang']);
         $this->load->model('Stok_opname_model');
     }
 

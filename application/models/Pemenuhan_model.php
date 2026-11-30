@@ -1083,6 +1083,22 @@ class Pemenuhan_model extends CI_Model
             }
             $rows[] = array('id_so_detail' => (int) $it->id, 'qty' => $q, '_stok' => $it->sumber === 'stok', '_nama' => $it->p_nama);
         }
+        // Aksesoris boleh dikirim terpisah dari barangnya (mis. barang sudah dikirim di SJ sebelumnya,
+        // aksesoris menyusul). Item yang hanya dikirim aksesorisnya dicatat dengan qty barang 0.
+        $ada_aks = false;
+        $ids_item = array_column($rows, 'id_so_detail');
+        $aks_so   = $this->get_aksesoris_so(array_column($this->get_items($id_so), 'id'));
+        foreach ($aks_so as $id_detail => $list) {
+            foreach ($list as $a) {
+                if ((float) ($aks[(int) $a->id]['qty'] ?? 0) > 0) {
+                    $ada_aks = true;
+                    if (!in_array((int) $id_detail, $ids_item, true)) {
+                        $rows[]     = array('id_so_detail' => (int) $id_detail, 'qty' => 0, '_stok' => false, '_nama' => '');
+                        $ids_item[] = (int) $id_detail;
+                    }
+                }
+            }
+        }
         if (!$rows) {
             return $this->_gagal(translate('i18n_isi_qty_kirim_minimal_satu_item'));
         }
@@ -1112,6 +1128,9 @@ class Pemenuhan_model extends CI_Model
             unset($r['_stok'], $r['_nama']);
             $r['id_sj'] = $id_sj;
             $this->db->insert('pm_sj_detail', $r);
+            if ((float) $r['qty'] <= 0) {
+                continue;   // hanya aksesoris yang dikirim
+            }
             $this->db->query('UPDATE sales_order_detail SET qty_terkirim = qty_terkirim + ? WHERE id = ?', array($r['qty'], $r['id_so_detail']));
             // sumber stok: potong stok_barang + catat Kartu Stok
             if ($stok) {
@@ -1406,8 +1425,8 @@ class Pemenuhan_model extends CI_Model
     {
         static $ada = null;
         if ($ada === null) {
-            $ada = $this->db->table_exists('pm_sj_aksesoris') && $this->db->table_exists('sales_order_detail_aksesoris')
-                && $this->db->field_exists('pakai_handle', 'kategori_barang');
+            // pakai_handle (kategori_barang) tidak wajib: hanya menentukan stok aksesoris dipilih otomatis atau tidak
+            $ada = $this->db->table_exists('pm_sj_aksesoris') && $this->db->table_exists('sales_order_detail_aksesoris');
         }
         return $ada;
     }
@@ -1416,8 +1435,9 @@ class Pemenuhan_model extends CI_Model
     // obj: id, nama, qty (total untuk seluruh qty item), terkirim, sisa, qty_item, id_barang_default
     //
     // Sumber aksesoris yang dipotong stoknya:
-    //  a. Aksesoris di penawaran/SO -> hanya untuk barang di kategori bertanda "pakai handle"
-    //     (pintu kamar / kamar mandi; rolling door dll tidak).
+    //  a. SEMUA aksesoris yang diinput di penawaran/SO, untuk semua item (kaca, pintu, dll).
+    //     Barang di kategori "pakai handle" -> stok gudang dipilih otomatis (auto_stok = true);
+    //     item lain -> default "tidak potong stok", admin bisa memilih stok sendiri.
     //  b. Handle bawaan dari master barang pintu (barang.id_handle x qty_handle per pintu)
     //     -> selalu ditambahkan, kecuali handle itu sudah diisi sebagai aksesoris di penawaran.
     //     id-nya negatif (= -id_so_detail) karena tidak ada di sales_order_detail_aksesoris.
@@ -1428,7 +1448,8 @@ class Pemenuhan_model extends CI_Model
             return array();
         }
         $ada_bawaan = $this->db->field_exists('id_handle', 'barang');
-        $this->db->select('d.id, d.qty, k.pakai_handle')
+        $ada_ph = $this->db->field_exists('pakai_handle', 'kategori_barang');
+        $this->db->select('d.id, d.qty, d.qty_terkirim' . ($ada_ph ? ', k.pakai_handle' : ', 0 AS pakai_handle'), false)
             ->from('sales_order_detail d')
             ->join('barang b', 'b.id = d.id_barang', 'left')
             ->join('kategori_barang k', 'k.id = b.id_kategori', 'left');
@@ -1462,19 +1483,14 @@ class Pemenuhan_model extends CI_Model
         }
 
         $daftar = array();
-        $ids_kat = array();
-        foreach ($item as $id => $d) {
-            if ((int) $d->pakai_handle === 1) {
-                $ids_kat[] = $id;
-            }
-        }
-        if ($ids_kat) {
-            foreach ($this->db->select('id, id_so_detail, nama, qty')->where_in('id_so_detail', $ids_kat)
+        if ($item) {
+            foreach ($this->db->select('id, id_so_detail, nama, qty')->where_in('id_so_detail', array_keys($item))
                 ->order_by('id', 'ASC')->get('sales_order_detail_aksesoris')->result() as $r) {
                 if (trim((string) $r->nama) === '' || (float) $r->qty <= 0) {
                     continue;
                 }
                 $r->id_barang_default = 0;
+                $r->auto_stok         = (int) $item[(int) $r->id_so_detail]->pakai_handle === 1;
                 $daftar[(int) $r->id_so_detail][] = $r;
             }
         }
@@ -1484,15 +1500,26 @@ class Pemenuhan_model extends CI_Model
             }
             $nama_h = trim($d->nama_handle . ($d->warna_handle && $d->warna_handle !== '-' ? ' - ' . $d->warna_handle : ''));
             $sudah  = false;
-            foreach ($daftar[$id] ?? array() as $r) {
+            $mirip  = array();   // index aksesoris SO yang sama dengan handle bawaan
+            foreach ($daftar[$id] ?? array() as $i => $r) {
                 $x = mb_strtolower(trim($r->nama));
                 $y = mb_strtolower(trim($d->nama_handle));
                 if ($x !== '' && (mb_strpos($x, $y) !== false || mb_strpos($y, $x) !== false || mb_strpos($x, 'handle') !== false)) {
-                    $sudah = true;
+                    $sudah   = true;
+                    $mirip[] = $i;
                 }
             }
-            if ($sudah) {
+            // Kategori "pakai handle": handle dari penawaran/SO yang dipakai (alur lama).
+            if ($sudah && (int) $d->pakai_handle === 1) {
                 continue;
+            }
+            // Kategori lain: alur lama selalu memakai handle bawaan (stok handle dipilih otomatis,
+            // riwayat kirim tercatat di id virtual). Baris handle dari SO dibuang supaya tidak dobel.
+            foreach ($mirip as $i) {
+                unset($daftar[$id][$i]);
+            }
+            if (isset($daftar[$id])) {
+                $daftar[$id] = array_values($daftar[$id]);
             }
             $per = (float) $d->qty_handle > 0 ? (float) $d->qty_handle : 1;
             // Pintu diambil dari stok dengan bukaan kanan / kiri -> handle dipecah sesuai bukaannya
@@ -1503,14 +1530,14 @@ class Pemenuhan_model extends CI_Model
                         'id' => -($id + self::AKS_BUKAAN[$opsi]), 'id_so_detail' => $id,
                         'nama' => $nama_h . ' (' . str_replace('_', ' ', $opsi) . ')',
                         'qty' => round($per * $b['total'], 2), 'id_barang_default' => (int) $d->id_handle,
-                        'opsi' => $opsi, 'per' => $per, 'seg' => $seg_item[$id],
+                        'opsi' => $opsi, 'per' => $per, 'seg' => $seg_item[$id], 'auto_stok' => true,
                     );
                 }
                 continue;
             }
             $daftar[$id][] = (object) array(
                 'id' => -$id, 'id_so_detail' => $id, 'nama' => $nama_h,
-                'qty' => round($per * (float) $d->qty, 2), 'id_barang_default' => (int) $d->id_handle,
+                'qty' => round($per * (float) $d->qty, 2), 'id_barang_default' => (int) $d->id_handle, 'auto_stok' => true,
             );
         }
         if (!$daftar) {
@@ -1527,12 +1554,32 @@ class Pemenuhan_model extends CI_Model
         }
         foreach ($daftar as $id => $list) {
             foreach ($list as $r) {
-                $r->qty_item = (float) $item[$id]->qty;
+                $r->qty_item         = (float) $item[$id]->qty;
+                $r->qty_item_kirim   = (float) $item[$id]->qty_terkirim;
                 $r->terkirim = $terkirim[(int) $r->id] ?? 0;
                 $r->sisa     = max(0, (float) $r->qty - $r->terkirim);
             }
         }
         return $daftar;
+    }
+
+    // Total qty aksesoris SO yang belum dikirim (0 kalau fitur belum aktif)
+    public function sisa_aksesoris_so($id_so)
+    {
+        if (!$this->ada_tabel_sj_aksesoris()) {
+            return 0.0;
+        }
+        $ids = array();
+        foreach ($this->db->select('id')->where('id_so', (int) $id_so)->get('sales_order_detail')->result() as $r) {
+            $ids[] = (int) $r->id;
+        }
+        $sisa = 0.0;
+        foreach ($this->get_aksesoris_so($ids) as $list) {
+            foreach ($list as $a) {
+                $sisa += (float) $a->sisa;
+            }
+        }
+        return $sisa;
     }
 
     // Pilihan stok gudang untuk aksesoris (stok fisik > 0), barang/opsi aksesoris di atas
@@ -1728,7 +1775,10 @@ class Pemenuhan_model extends CI_Model
             $tagihan = $konsinyasi ? (float) $so->nilai_laku : (float) $so->grand_total;
             $lunas   = (float) ($b ? $b->t : 0) + 0.005 >= $tagihan;
             $tuntas  = !$konsinyasi || (float) $t->tuntas + $this->eps >= (float) $t->q;
-            $baru    = ($lunas && $tuntas) ? 'selesai' : 'terkirim';
+            // aksesoris yang belum dikirim -> SO tetap "terkirim" supaya SJ aksesoris masih bisa dibuat
+            // (SO yang sudah "selesai" tidak diturunkan lagi karena aksesoris lama yang belum pernah dicatat)
+            $aks_ok  = $so->status === 'selesai' || $this->sisa_aksesoris_so($so->id) <= $this->eps;
+            $baru    = ($lunas && $tuntas && $aks_ok) ? 'selesai' : 'terkirim';
         } else {
             $ada = $this->db->where('id_so', $so->id)->where('status <>', 'batal')->count_all_results('pm_spk')
                 + $this->db->where('id_so', $so->id)->where('status <>', 'batal')->count_all_results('pm_po')
@@ -1831,8 +1881,19 @@ class Pemenuhan_model extends CI_Model
         $hasil = array();
         foreach ($this->get_so_aktif() as $so) {
             $siap = 0;
+            $ids  = array();
             foreach ($this->get_items($so->id) as $it) {
                 $siap += max(0, (float) $it->p_siap_kirim);
+                if ((float) $it->qty_terkirim > 0) {
+                    $ids[] = (int) $it->id;   // barang sudah dikirim, cek aksesoris yang tertinggal
+                }
+            }
+            if ($siap <= $this->eps && $ids) {
+                foreach ($this->get_aksesoris_so($ids) as $list) {
+                    foreach ($list as $a) {
+                        $siap += (float) $a->sisa;
+                    }
+                }
             }
             if ($siap > $this->eps) {
                 $so->qty_siap = $siap;

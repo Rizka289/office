@@ -10,7 +10,7 @@
 class MY_Controller extends CI_Controller
 {
     // Role yang dikenal sistem (samakan dengan User::$role_valid)
-    const ROLE_VALID = ['super_admin', 'atasan', 'finance', 'staff_purchasing', 'staff_gudang'];
+    const ROLE_VALID = ['super_admin', 'atasan', 'finance', 'staff_purchasing', 'staff_gudang', 'sales'];
 
     // kode bahasa => nama folder di application/language/
     protected $available_languages = [

@@ -1,4 +1,7 @@
 <!-- ================= GRID DATA USER ================= -->
+<?php if (!empty($error_role)): ?>
+    <div class="alert alert-danger small"><i class="bi bi-exclamation-triangle me-1"></i><?= html_escape($error_role) ?></div>
+<?php endif; ?>
 <div class="card card-custom p-3">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h6 class="fw-bold m-0"></h6>
@@ -31,7 +34,7 @@
             </thead>
             <tbody id="userTableBody">
                 <tr>
-                    <td colspan="5" class="text-center text-muted">Memuat data...</td>
+                    <td colspan="5" class="text-center text-muted"><?= translate('i18n_memuat_data') ?></td>
                 </tr>
             </tbody>
         </table>
@@ -39,7 +42,7 @@
     <!-- ================= INFO + PAGINATION ================= -->
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
         <small class="text-muted" id="customerInfo"></small>
-        <nav aria-label="Pagination Users">
+        <nav aria-label="<?= translate('i18n_pagination_users') ?>">
             <ul class="pagination pagination-sm mb-0" id="userPagination"></ul>
         </nav>
     </div>
@@ -51,7 +54,7 @@
         <div class="modal-content">
             <div class="modal-header" style="background: var(--brand); color: #fff;">
                 <h5 class="modal-title fs-6" id="modalTambahUserLabel"><i class="bi bi-person-plus"></i> <?= translate('add') . ' ' . translate('app_username') ?></h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="<?= translate('i18n_close') ?>"></button>
             </div>
             <form id="formTambahUser" autocomplete="off">
                 <div class="modal-body">
@@ -66,15 +69,21 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-bold"><?= translate('app_password') ?></label>
-                        <input type="password" name="password" class="form-control form-control-sm" placeholder="<?= translate('p_user_pwd') ?>" autocomplete="new-password" required>
+                        <div class="input-group input-group-sm">
+                            <input type="password" name="password" class="form-control form-control-sm" placeholder="<?= translate('p_user_pwd') ?>" autocomplete="new-password" required>
+                            <button type="button" class="btn btn-outline-secondary btn-lihat-pwd" title="Tampilkan / sembunyikan password" tabindex="-1"><i class="bi bi-eye"></i></button>
+                        </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-bold"><?= translate('hak_akses') ?></label>
                         <select name="role" class="form-select form-select-sm" required>
                             <option value="">-- <?= translate('label_choice') ?> --</option>
-                            <option value="super_admin">super admin</option>
-                            <option value="supervisor">supervisor</option>
-                            <option value="staff_purchasing">staff purchasing</option>
+                            <option value="super_admin"><?= translate('i18n_super_admin_kelola_sistem_user') ?></option>
+                            <option value="atasan"><?= translate('i18n_atasan_lihat_semua_approve') ?></option>
+                            <option value="finance"><?= translate('i18n_finance') ?></option>
+                            <option value="staff_purchasing"><?= translate('i18n_purchasing_admin_penawaran') ?></option>
+                            <option value="staff_gudang"><?= translate('i18n_gudang') ?></option>
+                            <option value="sales">Sales (input customer)</option>
                         </select>
                     </div>
                 </div>
@@ -93,7 +102,7 @@
         <div class="modal-content">
             <div class="modal-header" style="background: var(--brand); color: #fff;">
                 <h5 class="modal-title fs-6" id="modalEditUserLabel"><i class="bi bi-pencil-square"></i> <?= translate('update') ?></h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="<?= translate('i18n_close') ?>"></button>
             </div>
             <form id="formEditUser" autocomplete="off">
                 <div class="modal-body">
@@ -109,16 +118,22 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-bold"><?= translate('app_password') ?></label>
-                        <input type="password" name="password" id="edit_password" class="form-control form-control-sm" placeholder="<?= translate('placeholder') ?>" autocomplete="new-password">
+                        <div class="input-group input-group-sm">
+                            <input type="password" name="password" id="edit_password" class="form-control form-control-sm" placeholder="<?= translate('placeholder') ?>" autocomplete="new-password">
+                            <button type="button" class="btn btn-outline-secondary btn-lihat-pwd" title="Tampilkan / sembunyikan password" tabindex="-1"><i class="bi bi-eye"></i></button>
+                        </div>
                         <small class="text-muted" style="font-size: 0.75rem;"><?= translate('text_muted') ?></small>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-bold"><?= translate('hak_akses') ?></label>
                         <select name="role" id="edit_role" class="form-select form-select-sm" required>
                             <option value="">-- <?= translate('label_choice') ?> --</option>
-                            <option value="super_admin">super admin</option>
-                            <option value="supervisor">supervisor</option>
-                            <option value="staff_purchasing">staff purchasing</option>
+                            <option value="super_admin"><?= translate('i18n_super_admin_kelola_sistem_user') ?></option>
+                            <option value="atasan"><?= translate('i18n_atasan_lihat_semua_approve') ?></option>
+                            <option value="finance"><?= translate('i18n_finance') ?></option>
+                            <option value="staff_purchasing"><?= translate('i18n_purchasing_admin_penawaran') ?></option>
+                            <option value="staff_gudang"><?= translate('i18n_gudang') ?></option>
+                            <option value="sales">Sales (input customer)</option>
                         </select>
                     </div>
                 </div>
@@ -134,6 +149,19 @@
 <!-- ================= JS Khusus Halaman User (bukan bagian layout) ================= -->
 <script>
     $(document).ready(function() {
+        // Tombol mata: tampilkan / sembunyikan password yang sedang diketik
+        $(document).on('click', '.btn-lihat-pwd', function() {
+            var $inp = $(this).closest('.input-group').find('input');
+            var lihat = $inp.attr('type') === 'password';
+            $inp.attr('type', lihat ? 'text' : 'password');
+            $(this).find('i').toggleClass('bi-eye', !lihat).toggleClass('bi-eye-slash', lihat);
+        });
+        // Setiap modal ditutup, password kembali disembunyikan
+        $('#modalTambahUser, #modalEditUser').on('hidden.bs.modal', function() {
+            $(this).find('.btn-lihat-pwd').closest('.input-group').find('input').attr('type', 'password');
+            $(this).find('.btn-lihat-pwd i').removeClass('bi-eye-slash').addClass('bi-eye');
+        });
+
         var currentPage = 1;
         var currentSearch = '';
         var searchTimer = null;
@@ -146,6 +174,22 @@
         }
 
         // Render baris tabel dari data JSON
+        // Label hak akses. Role kosong = tidak tersimpan di database (user tidak bisa login)
+        var namaRole = {
+            super_admin: 'Super Admin',
+            atasan: 'Atasan',
+            finance: 'Finance',
+            staff_purchasing: 'Purchasing',
+            staff_gudang: 'Gudang',
+            sales: 'Sales'
+        };
+        function labelRole(r) {
+            if (!r) {
+                return '<span class="badge text-bg-danger">Role kosong, tidak bisa login, edit ulang</span>';
+            }
+            return '<span class="badge text-bg-light border">' + escapeHtml(namaRole[r] || r) + '</span>';
+        }
+
         function renderRows(rows, page, perPage) {
             var $tbody = $('#userTableBody');
             $tbody.empty();
@@ -163,10 +207,10 @@
                     '<td>' + no + '</td>' +
                     '<td class="fw-semibold">' + escapeHtml(user.nama) + '</td>' +
                     '<td>' + escapeHtml(user.username) + '</td>' +
-                    '<td>' + escapeHtml(user.role) + '</td>' +
+                    '<td>' + labelRole(user.role) + '</td>' +
                     '<td class="text-center">' +
-                    '<button class="btn btn-sm btn-outline-warning btn-edit" data-id="' + user.id + '" title="Edit"><i class="bi bi-pencil"></i></button> ' +
-                    '<button class="btn btn-sm btn-outline-danger btn-delete" data-id="' + user.id + '" data-nama="' + escapeHtml(user.nama) + '" title="Hapus"><i class="bi bi-trash"></i></button>' +
+                    '<button class="btn btn-sm btn-outline-warning btn-edit" data-id="' + user.id + '" title="<?= tj('update') ?>"><i class="bi bi-pencil"></i></button> ' +
+                    '<button class="btn btn-sm btn-outline-danger btn-delete" data-id="' + user.id + '" data-nama="' + escapeHtml(user.nama) + '" title="<?= tj('hapus') ?>"><i class="bi bi-trash"></i></button>' +
                     '</td>' +
                     '</tr>';
                 $tbody.append(tr);
@@ -216,13 +260,13 @@
 
                         var start = response.total === 0 ? 0 : ((response.current_page - 1) * response.per_page) + 1;
                         var end = Math.min(response.current_page * response.per_page, response.total);
-                        $('#userInfo').text('Menampilkan ' + start + '-' + end + ' dari ' + response.total + ' data');
+                        $('#userInfo').text('<?= tj('i18n_menampilkan') ?> ' + start + '-' + end + ' <?= tj('i18n_dari_lc') ?> ' + response.total + ' <?= tj('i18n_data_lc') ?>');
                     } else {
-                        $('#userTableBody').html('<tr><td colspan="5" class="text-center text-danger">Gagal memuat data.</td></tr>');
+                        $('#userTableBody').html('<tr><td colspan="5" class="text-center text-danger"><?= tj('i18n_gagal_memuat_data') ?></td></tr>');
                     }
                 },
                 error: function() {
-                    $('#userTableBody').html('<tr><td colspan="5" class="text-center text-danger">Terjadi kesalahan saat memuat data.</td></tr>');
+                    $('#userTableBody').html('<tr><td colspan="5" class="text-center text-danger"><?= tj('i18n_terjadi_kesalahan_saat_memuat_data') ?></td></tr>');
                 }
             });
         }
@@ -261,7 +305,7 @@
         // 1. AJAX TAMBAH USER
         $('#formTambahUser').on('submit', function(e) {
             e.preventDefault();
-            $('#btnSimpan').prop('disabled', true).text('Menyimpan...');
+            $('#btnSimpan').prop('disabled', true).text('<?= tj('i18n_menyimpan') ?>');
 
             $.ajax({
                 url: "<?= site_url('user/simpan'); ?>",
@@ -276,13 +320,13 @@
                         location.reload();
                     } else {
                         alert(response.message);
-                        $('#btnSimpan').prop('disabled', false).text('Simpan Data');
+                        $('#btnSimpan').prop('disabled', false).text('<?= tj('i18n_simpan_data') ?>');
                     }
                 },
                 error: function(xhr, status, error) {
-                    alert('Terjadi kesalahan saat menyimpan data.');
+                    alert('<?= tj('i18n_terjadi_kesalahan_saat_menyimpan_data_2') ?>');
                     console.error(error);
-                    $('#btnSimpan').prop('disabled', false).text('Simpan Data');
+                    $('#btnSimpan').prop('disabled', false).text('<?= tj('i18n_simpan_data') ?>');
                 }
             });
         });
@@ -300,7 +344,11 @@
                         $('#edit_id').val(response.data.id);
                         $('#edit_nama').val(response.data.nama);
                         $('#edit_username').val(response.data.username);
-                        $('#edit_password').val('');
+                        // Isi password yang tersimpan (bisa dilihat dengan tombol mata). Kosong = belum tersimpan.
+                        $('#edit_password').val(response.data.password_lama || '');
+                        $('#edit_password').attr('placeholder', response.data.password_lama
+                            ? ''
+                            : 'Password lama belum tersimpan (user belum login lagi). Isi untuk mengganti.');
                         $('#edit_role').val(response.data.role);
 
                         $('#modalEditUser').modal('show');
@@ -309,7 +357,7 @@
                     }
                 },
                 error: function() {
-                    alert('Terjadi kesalahan saat mengambil data.');
+                    alert('<?= tj('i18n_terjadi_kesalahan_saat_mengambil_data') ?>');
                 }
             });
         });
@@ -317,7 +365,7 @@
         // 3. AJAX UPDATE USER
         $('#formEditUser').on('submit', function(e) {
             e.preventDefault();
-            $('#btnUpdate').prop('disabled', true).text('Memperbarui...');
+            $('#btnUpdate').prop('disabled', true).text('<?= tj('i18n_memperbarui') ?>');
 
             $.ajax({
                 url: "<?= site_url('user/update'); ?>",
@@ -332,13 +380,13 @@
                         location.reload();
                     } else {
                         alert(response.message);
-                        $('#btnUpdate').prop('disabled', false).text('Update Data');
+                        $('#btnUpdate').prop('disabled', false).text('<?= tj('i18n_update_data') ?>');
                     }
                 },
                 error: function(xhr, status, error) {
-                    alert('Terjadi kesalahan saat memperbarui data.');
+                    alert('<?= tj('i18n_terjadi_kesalahan_saat_memperbarui_data_2') ?>');
                     console.error(error);
-                    $('#btnUpdate').prop('disabled', false).text('Update Data');
+                    $('#btnUpdate').prop('disabled', false).text('<?= tj('i18n_update_data') ?>');
                 }
             });
         });

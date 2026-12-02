@@ -6,8 +6,13 @@ class Dashboard extends MY_Controller
     public function __construct()
     {
         parent::__construct();
+        // Sales tidak punya dashboard: langsung ke daftar customer miliknya
+        if ($this->session->userdata('logged_in') && $this->session->userdata('role') === 'sales') {
+            redirect('customer');
+            return;
+        }
         // Sesuaikan role apa saja yang boleh akses dashboard
-        $this->requireRole(['super_admin', 'staff_purchasing']);
+        $this->requireRole(['super_admin', 'atasan', 'finance', 'staff_purchasing', 'staff_gudang']);
     }
 
     public function index()

@@ -9,7 +9,8 @@ class Stok extends MY_Controller
     public function __construct()
     {
         parent::__construct();
-        $this->requireRole('super_admin'); // hanya super admin yang boleh akses
+        // Stok barang: admin, atasan (lihat), purchasing & gudang
+        $this->requireRole(['super_admin', 'atasan', 'staff_purchasing', 'staff_gudang']);
         $this->load->model('Stok_model');
         $this->load->helper('url');
     }
@@ -18,7 +19,7 @@ class Stok extends MY_Controller
     {
         $data['title']       = translate('stok');
         $data['page_title']  = translate('stok');
-        $data['active_menu'] = translate('stok_barang');
+        $data['active_menu'] = 'stok_barang';
 
         $this->load->view('templates/header', $data);
         $this->load->view('inventory/stok_grid_view', $data);

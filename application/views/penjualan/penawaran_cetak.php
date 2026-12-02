@@ -2,74 +2,187 @@
 
 <?php
 
-// Luas ditampilkan apa adanya (tanpa pembulatan ke 2 desimal): minimal 2 desimal,
-// maksimal 4 desimal sesuai presisi yang disimpan. Contoh: 34.72, 10.00, 7.0067
-$fmt_luas = function ($v) {
-  $s   = number_format((float) $v, 4, '.', '');
-  $dec = max(2, strlen(rtrim(substr($s, strpos($s, '.') + 1), '0')));
-  return number_format((float) $v, $dec, '.', '');
+// ---- MODE EXCEL (Penawaran::excel) ----
+// View yang sama dipakai untuk export .xls. Bedanya di mode Excel:
+// - tanpa kolom GAMBAR & tombol cetak,
+// - spesifikasi ditulis sebagai baris teks (Excel tidak bisa membaca tabel di dalam tabel),
+// - sel angka diberi x:num (nilai mentah) supaya terbaca sebagai ANGKA (bisa dijumlah)
+//   apa pun setelan regional komputer pengguna.
+$mode_excel = !empty($mode_excel);
+$xn = function ($v, $dec = 2) use ($mode_excel) {
+  if (!$mode_excel || $v === null || $v === '' || (float) $v == 0) return '';
+  return ' x:num="' . number_format((float) $v, $dec, '.', '') . '"';
+};
+// Pindah baris di dalam satu sel Excel
+$br_xl = $mode_excel ? '<br style="mso-data-placement:same-cell">' : '<br>';
+$nl_xl = function ($s) use ($br_xl) {
+  return str_replace("\n", $br_xl, html_escape(str_replace("\r", '', trim((string) $s))));
 };
 
-// Ukuran yang ditampilkan di cetak. Rolling door: lebar +200 mm & tinggi +600 mm
-// (sama dengan dasar perhitungan luas penagihan). Kategori lain tampil apa adanya.
+// Luas 2 angka di belakang koma, pembulatan biasa (angka ke-3 >= 5 naik), sama dengan form & server.
+// Contoh: 0.4767 -> 0.48, 1.752 -> 1.75, 10 -> 10.00
+$luas2 = function ($v) {
+  $v = (float) $v;
+  if ($v <= 0) return 0;
+  return round(round($v * 1000000) / 10000) / 100;
+};
+$fmt_luas = function ($v) use ($luas2) {
+  return number_format($luas2($v), 2, '.', '');
+};
+
+// TOTAL luas = luas per unit x qty, BARU dibulatkan 2 angka (sama dengan Penawaran::_total_luas).
+// 1095 x 800 x 2 = 1.752 -> 1.75
+$total_luas = function ($luas_unit, $qty) use ($luas2) {
+  return $luas2((float) $luas_unit * (float) $qty);
+};
+
+// Ukuran yang ditampilkan di cetak = dasar perhitungan luas penagihan.
+// Rolling door (tahan api / baja / otomatis) sesuai rumus ukuran item:
+//   l200_t600 (default) : lebar +200 mm, tinggi +600 mm
+//   t500                : lebar tetap,   tinggi +500 mm
+// Kategori lain tampil apa adanya.
 $ukuran_cetak = function ($row) {
   $l = (int) $row->lebar_mm;
   $t = (int) $row->tinggi_mm;
-  if (preg_match('/^ro{1,2}l{1,2}ing_(door_)?(tahan_api|baja)$/', (string) ($row->rumus ?? ''))) {
-    $l += 200;
-    $t += 600;
+  if (preg_match('/^ro{1,2}l{1,2}ing_(door_)?(tahan_api|baja|otomatis)$/', (string) ($row->rumus ?? ''))) {
+    if (($row->rumus_ukuran ?? '') === 't500') {
+      $t += 500;
+    } else {
+      $l += 200;
+      $t += 600;
+    }
   }
   return [$l, $t];
 };
 
-// Kelompokkan baris item per "jenis barang"
-$kelompok = [];
+// CETAK PER PRODUK: setiap item penawaran tampil sebagai blok sendiri
+// (gambar, deskripsi, ukuran, aksesoris & keterangannya masing-masing),
+// walaupun produknya sama. Ubah ke TRUE kalau mau kembali digabung
+// (produk yang sama jadi satu deskripsi dengan beberapa baris ukuran).
+$gabung_produk_sama = FALSE;
 
-foreach ($items as $it) {
+// Kelompokkan baris item (per item, atau per "jenis barang" kalau digabung)
+$kelompok = [];
+$items_aks_saja = []; // item tanpa nama barang (penawaran manual: hanya aksesoris / kaca)
+
+foreach ($items as $idx_item => $it) {
+  if (trim((string) ($it->jenis_item ?? '')) === '') {
+    $items_aks_saja[] = $it;
+    continue;
+  }
   // Barang master pun dipisah per kombinasi komponen/books penutup/kelengkapan,
   // karena ketiganya sekarang bisa diedit per item.
-  $kunci = !empty($it->id_barang)
-    ? 'b' . $it->id_barang . '_' . md5(($it->komponen ?? '') . '|' . ($it->books_penutup ?? '') . '|' . ($it->kelengkapan ?? ''))
+  $kunci = !$gabung_produk_sama
+    ? 'i' . $idx_item . '_' . ($it->id ?? '')
+    : (!empty($it->id_barang)
+    ? 'b' . $it->id_barang . '_' . md5(($it->komponen ?? '') . '|' . ($it->books_penutup ?? '') . '|' . ($it->kelengkapan ?? '') . '|' . ($it->tebal ?? ''))
     : 't' . md5(
       ($it->jenis_item ?? '') . '|' . ($it->warna ?? '') . '|' . ($it->komponen ?? '') . '|' .
         ($it->finishing ?? '') . '|' . ($it->komponen_kusen ?? '') . '|' . ($it->tipe_motor ?? '')  .
         '|' . ($it->komponen_daun ?? '') . '|' . ($it->input_power ?? '') . '|' . ($it->voltage ?? '')
-        . '|' . ($it->books_penutup ?? '') . '|' . ($it->kelengkapan ?? '')
-    );
+        . '|' . ($it->books_penutup ?? '') . '|' . ($it->kelengkapan ?? '') . '|' . ($it->foto ?? '')
+        . '|' . ($it->tebal ?? '')
+    ));
 
   if (!isset($kelompok[$kunci])) {
     $kelompok[$kunci] = [
       'jenis_item'     => $it->jenis_item,
       // Samakan ejaan kategori rolling door supaya cocok dengan kunci $spek_tampil
-      'rumus'          => preg_match('/^ro{1,2}l{1,2}ing_(door_)?baja$/', (string) ($it->rumus ?? ''))
-        ? 'rolling_door_baja'
-        : (preg_match('/^ro{1,2}l{1,2}ing_(door_)?tahan_api$/', (string) ($it->rumus ?? ''))
-          ? 'rolling_door_tahan_api'
-          : ($it->rumus ?? '')),
+      'rumus'          => preg_match('/^ro{1,2}l{1,2}ing_(door_)?(baja|tahan_api|otomatis)$/', (string) ($it->rumus ?? ''), $m_rd)
+        ? 'rolling_door_' . $m_rd[2]
+        : ($it->rumus ?? ''),
       'warna'          => $it->warna,
       'komponen'       => $it->komponen ?? '',
       'finishing'      => $it->finishing,
       'komponen_kusen' => $it->komponen_kusen,
       'komponen_daun'  => $it->komponen_daun,
+      'tebal'          => $it->tebal ?? '',
       'tipe_motor'     => $it->tipe_motor,
       'input_power'    => $it->input_power,
       'voltage'        => $it->voltage,
       'books_penutup'  => $it->books_penutup,
       'kelengkapan'    => $it->kelengkapan,
       'gambar'         => $it->gambar_barang ?? null,
+      'foto'           => $it->foto ?? null,
       'keterangan'     => [],
       'baris'          => [],
     ];
   }
 
-  if (!empty($it->keterangan) && !in_array($it->keterangan, $kelompok[$kunci]['keterangan'], TRUE)) {
-    $kelompok[$kunci]['keterangan'][] = $it->keterangan;
+  // Keterangan per item (penawaran_detail.keterangan) - berlaku untuk semua kategori
+  // (rolling door, unit fix, pintu, jendela, dst.). Hanya yang tidak kosong yang dicetak.
+  $ket_item = trim((string) ($it->keterangan ?? ''));
+  if ($ket_item !== '' && !in_array($ket_item, $kelompok[$kunci]['keterangan'], TRUE)) {
+    $kelompok[$kunci]['keterangan'][] = $ket_item;
   }
 
   $kelompok[$kunci]['baris'][] = $it;
 }
 
 $folder_gambar_barang = 'uploads/barang/';
+
+// ---- Penawaran MANUAL: foto hanya dianggap ada kalau file benar-benar ada di server.
+// Kolom GAMBAR hanya dicetak kalau minimal ada 1 foto (item / aksesoris); kalau tidak,
+// tabel langsung dimulai dari Deskripsi. Baris tanpa foto dibiarkan kosong (tanpa ikon).
+$is_manual_cetak = (($header->tipe ?? 'rumus') === 'manual');
+$foto_ada = function ($nama) {
+  $nama = trim((string) $nama);
+  return $nama !== '' && preg_match('/^[A-Za-z0-9_.-]+$/', $nama) && is_file(FCPATH . 'uploads/penawaran/' . $nama);
+};
+// ---- Foto di Excel: file disematkan ke dalam .xls (format MHT) oleh Penawaran::excel().
+// $foto_xl (ArrayObject dari controller) mengumpulkan daftar file; <img> cukup menyebut namanya.
+$foto_xl = (isset($foto_xl) && $foto_xl instanceof ArrayObject) ? $foto_xl : new ArrayObject();
+$img_xl = function ($rel_path, $alt, $maks = 80) use ($foto_xl) {
+  // Hanya file di dalam folder uploads/ (cegah path traversal)
+  $akar = realpath(FCPATH . 'uploads');
+  $abs  = realpath(FCPATH . ltrim((string) $rel_path, '/'));
+  if ($akar === false || $abs === false || strpos($abs, $akar . DIRECTORY_SEPARATOR) !== 0 || !is_file($abs)) {
+    return '';
+  }
+  $info = @getimagesize($abs);
+  if (!$info) return '';
+  // File yang sama cukup disematkan sekali
+  foreach ($foto_xl as $f) {
+    if ($f['path'] === $abs) {
+      $nama = $f['nama']; $lw = $f['w']; $lh = $f['h'];
+      break;
+    }
+  }
+  if (!isset($nama)) {
+    $data = null;
+    $ext  = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif'][$info[2]] ?? null;
+    if ($ext !== null) {
+      $data = file_get_contents($abs);
+    } elseif (function_exists('imagecreatefromstring')) {
+      // webp / bmp dll. -> PNG supaya terbaca di semua versi Excel
+      $gd = @imagecreatefromstring(file_get_contents($abs));
+      if ($gd) {
+        ob_start(); imagepng($gd); $data = ob_get_clean(); imagedestroy($gd);
+        $ext = 'png';
+      }
+    }
+    if ($data === null || $data === false) return '';
+    $nama = 'foto' . (count($foto_xl) + 1) . '.' . $ext;
+    $lw = $info[0]; $lh = $info[1];
+    $foto_xl[] = ['nama' => $nama, 'path' => $abs, 'data' => $data, 'w' => $lw, 'h' => $lh,
+      'mime' => ['jpg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif'][$ext]];
+  }
+  // Perkecil proporsional supaya muat di kotak $maks x $maks px
+  $skala = min(1, $maks / max(1, $lw), $maks / max(1, $lh));
+  $w = max(1, (int) round($lw * $skala));
+  $h = max(1, (int) round($lh * $skala));
+  return '<img src="penawaran_files/' . $nama . '" width="' . $w . '" height="' . $h . '" alt="' . html_escape($alt) . '">';
+};
+
+$ada_foto_manual = false;
+if ($is_manual_cetak) {
+  foreach ($items as $it_f) {
+    if ($foto_ada($it_f->foto ?? '')) { $ada_foto_manual = true; break; }
+    foreach (($it_f->aksesoris ?? []) as $ak_f) {
+      if ($foto_ada($ak_f->foto ?? '')) { $ada_foto_manual = true; break 2; }
+    }
+  }
+}
 
 // Baris spesifikasi yang tampil per kategori rumus (urutan = urutan tampil).
 // Kunci baris: nama (Tipe/Jenis), warna, finishing, dimensi, komponen, kusen_daun.
@@ -78,6 +191,18 @@ $folder_gambar_barang = 'uploads/barang/';
 $spek_tampil = [
   // Rolling door: Tipe, Warna, Finishing, Dimensi lubang dinding, Komponen
   'rolling_door_baja'      => [
+    'nama',
+    'warna',
+    'finishing',
+    'dimensi',
+    'komponen',
+    'tipe_motor',
+    'input_power',
+    'voltage',
+    'books_penutup',
+    'kelengkapan'
+  ],
+  'rolling_door_otomatis'  => [
     'nama',
     'warna',
     'finishing',
@@ -106,18 +231,72 @@ $spek_tampil = [
   'pintu_kayu'             => ['nama', 'warna', 'komponen', 'kusen_daun'],
 
   // Fix unit: Warna, Jenis
-  'unit_fix'               => ['warna', 'nama', 'komponen', 'kusen_daun', 'finishing'],
+  'unit_fix'               => [ 'nama', 'warna',  'komponen', 'kusen_daun', 'finishing','tebal'],
 
 
-  'default'                => ['nama', 'warna', 'komponen', 'kusen_daun', 'finishing'],
+  'default'                => ['nama', 'warna', 'komponen', 'kusen_daun', 'tebal'],
 ];
 // Kategori yang label "nama"-nya "Tipe" (selain itu "Jenis").
-$rumus_label_tipe = ['rolling_door_baja', 'rolling_door_tahan_api'];
+$rumus_label_tipe = ['rolling_door_baja', 'rolling_door_tahan_api', 'rolling_door_otomatis'];
 
 // Render tabel spesifikasi untuk daftar baris tertentu ($kolom_list).
 // Dipakai dua kali bila ada Books Penutup: bagian atas (sampai Dimensi lubang
 // dinding) dan bagian bawah (Komponen dst.), dipisah oleh baris Ukuran Books Penutup.
-$render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
+$render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) use ($mode_excel, $br_xl, $nl_xl) {
+  if ($mode_excel) {
+    // Excel: satu sel berisi baris-baris "Label: nilai"
+    $baris = [];
+    foreach ($kolom_list as $kolom) {
+      switch ($kolom) {
+        case 'nama':
+          $baris[] = '<b>' . $label_nama . ' / 类型: ' . html_escape($grp['jenis_item']) . '</b>';
+          break;
+        case 'warna':
+          if (!empty($grp['warna'])) $baris[] = 'Warna / 颜色: ' . html_escape($grp['warna']);
+          break;
+        case 'tebal':
+          if (!empty($grp['tebal'])) $baris[] = 'Tebal (mm) / 厚的: ' . html_escape($grp['tebal']);
+          break;
+        case 'komponen':
+          if (!empty($grp['komponen'])) $baris[] = 'Komponen / 成分: ' . $br_xl . $nl_xl($grp['komponen']);
+          break;
+        case 'dimensi':
+          foreach ($grp['baris'] as $br) {
+            $baris[] = 'Dimensi lubang dinding / 墙体开孔尺寸: ' . (int) $br->lebar_mm . ' x ' . (int) $br->tinggi_mm . ' mm';
+          }
+          break;
+        case 'kusen_daun':
+          if (!empty($grp['komponen_kusen']) || !empty($grp['komponen_daun'])) {
+            $baris[] = 'Ketebalan Plate Aluminium / 铝板厚度: Kusen ' . html_escape($grp['komponen_kusen'] ?: '-')
+              . ' mm | Daun ' . html_escape($grp['komponen_daun'] ?: '-') . ' mm';
+          }
+          break;
+        case 'finishing':
+          if (!empty($grp['finishing'])) $baris[] = 'Finishing / 精加工: ' . html_escape($grp['finishing']);
+          break;
+        case 'tipe_motor':
+          if (!empty($grp['tipe_motor'])) $baris[] = 'Tipe Motor: ' . html_escape($grp['tipe_motor']);
+          break;
+        case 'input_power':
+          if (!empty($grp['input_power'])) $baris[] = 'Input Power: ' . html_escape($grp['input_power']);
+          break;
+        case 'voltage':
+          if (!empty($grp['voltage'])) $baris[] = 'Voltage: ' . html_escape($grp['voltage']);
+          break;
+        case 'books_penutup':
+          if (!empty($grp['books_penutup'])) $baris[] = 'Books Penutup / 卷帘门罩壳: ' . $br_xl . $nl_xl($grp['books_penutup']);
+          break;
+        case 'kelengkapan':
+          if (!empty($grp['kelengkapan'])) $baris[] = 'Kelengkapan: ' . $br_xl . $nl_xl($grp['kelengkapan']);
+          break;
+      }
+    }
+    if ($tampil_ket && !empty($grp['keterangan'])) {
+      $baris[] = 'Keterangan / 信息: ' . $br_xl . $nl_xl(implode("\n", $grp['keterangan']));
+    }
+    echo implode($br_xl, $baris);
+    return;
+  }
 ?>
   <table class="spek-table">
     <?php foreach ($kolom_list as $kolom): ?>
@@ -132,6 +311,11 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
         <tr>
           <td class="spek-label">Warna<span class="cn">/ 颜色</span></td>
           <td><?= html_escape($grp['warna']); ?></td>
+        </tr>
+      <?php elseif ($kolom === 'tebal' && !empty($grp['tebal'])): ?>
+        <tr>
+          <td class="spek-label">Tebal(mm)<span class="cn">/ 厚的</span></td>
+          <td><?= html_escape($grp['tebal']); ?></td>
         </tr>
 
       <?php elseif ($kolom === 'komponen' && !empty($grp['komponen'])): ?>
@@ -165,6 +349,8 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
             </table>
           </td>
         </tr>
+
+     
 
       <?php elseif ($kolom === 'kusen_daun' && (!empty($grp['komponen_kusen']) || !empty($grp['komponen_daun']))): ?>
         <tr>
@@ -240,6 +426,33 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
 };
 ?>
 
+<?php if ($mode_excel): ?>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta name="versi-excel" content="4">
+  <!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Penawaran</x:Name><x:WorksheetOptions><x:Print><x:ValidPrinterInfo/></x:Print></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
+  <style>
+    body, td, th { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; color: #222; }
+    table { border-collapse: collapse; }
+    td { vertical-align: top; }
+    .judul { font-size: 14pt; font-weight: bold; color: #14512f; text-align: center; }
+    .tengah { text-align: center; }
+    .cn { color: #6b8a76; font-size: 8pt; }
+    .teks { mso-number-format: "\@"; }
+    .lepas { white-space: nowrap; }
+    table.item-table th { background: #eaf5ee; color: #14512f; font-weight: bold; text-align: center; vertical-align: middle; border: .5pt solid #9aa5a0; }
+    table.item-table td { border: .5pt solid #9aa5a0; }
+    td.deskripsi-cell { white-space: normal; mso-number-format: "\@"; }
+    td.num { text-align: center; }
+    td.luas { mso-number-format: "0.00"; }
+    td.money, td.tval { text-align: right; mso-number-format: "\0022Rp \0022\#\,\#\#0"; }
+    td.tlabel { text-align: right; }
+    td.tval { font-weight: bold; }
+    tr.grand td { font-weight: bold; color: #14512f; border-top: 1.5pt solid #1f7a45; }
+  </style>
+</head>
+<?php else: ?>
 <!DOCTYPE html>
 <html lang="id">
 
@@ -280,7 +493,7 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
 
     body {
       font-family: Arial, Helvetica, sans-serif;
-      font-size: 12px;
+      font-size: 13.5px;
       color: #222;
       margin: 0;
       padding: 24px;
@@ -356,7 +569,7 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
 
     .kop-info h2 {
       margin: 0 0 3px 0;
-      font-size: 20px;
+      font-size: 23px;
       font-weight: 700;
       color: var(--brand-dark);
       letter-spacing: 0.5px;
@@ -364,21 +577,21 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
     }
 
     .kop-info .sub-title {
-      font-size: 12px;
+      font-size: 14px;
       color: #333;
       font-weight: 600;
       margin-bottom: 4px;
     }
 
     .kop-info .alamat-kontak {
-      font-size: 11px;
+      font-size: 12.5px;
       color: #555;
       line-height: 1.4;
     }
 
     .cn {
       display: inline-block;
-      font-size: 10px;
+      font-size: 11px;
       font-weight: 400;
       color: #6b8a76;
     }
@@ -387,7 +600,7 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
     .info-surat {
       width: 100%;
       margin-bottom: 16px;
-      font-size: 12px;
+      font-size: 14px;
     }
 
     .info-surat td {
@@ -396,7 +609,7 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
     }
 
     .info-surat td.label {
-      width: 170px;
+      width: 200px;
       color: #555;
     }
 
@@ -414,8 +627,8 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
     table.item-table>thead>tr>th,
     table.item-table>tbody>tr>td {
       border: 1px solid #d7dbd9;
-      padding: 6px 8px;
-      font-size: 11px;
+      padding: 7px 9px;
+      font-size: 13px;
     }
 
     table.item-table>thead th {
@@ -429,6 +642,12 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
       vertical-align: top;
     }
 
+    /* Kolom angka (lebar, tinggi, luas, qty, harga, total) di TENGAH baris */
+    table.item-table>tbody>tr>td.num,
+    table.item-table>tbody>tr>td.money {
+      vertical-align: middle;
+    }
+
     table.item-table .num {
       text-align: center;
       white-space: nowrap;
@@ -440,7 +659,7 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
     }
 
     .gambar-cell {
-      width: 12%;
+      width: 11%;
       text-align: center;
       padding: 6px !important;
     }
@@ -452,6 +671,10 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
       border-radius: 4px;
       display: block;
       margin: 0 auto;
+    }
+
+    .gambar-cell.aks img {
+      max-width: 70px;
     }
 
     .gambar-kosong {
@@ -468,7 +691,7 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
     }
 
     .deskripsi-cell {
-      width: 28%;
+      width: 36%;
     }
 
     table.spek-table {
@@ -478,8 +701,8 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
 
     table.spek-table td {
       border: none;
-      padding: 2px 0;
-      font-size: 11px;
+      padding: 3px 0;
+      font-size: 13px;
       vertical-align: top;
     }
 
@@ -493,7 +716,7 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
     table.spek-table .spek-nama {
       font-weight: 700;
       color: var(--brand-dark);
-      font-size: 12px;
+      font-size: 14.5px;
     }
 
     table.komponen-table {
@@ -505,8 +728,8 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
     table.komponen-table th,
     table.komponen-table td {
       border: 1px solid #e3e8e5;
-      padding: 3px 5px;
-      font-size: 10px;
+      padding: 4px 6px;
+      font-size: 12px;
       text-align: center;
     }
 
@@ -529,7 +752,7 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
 
     table.total-table td {
       padding: 5px 8px;
-      font-size: 12px;
+      font-size: 14px;
     }
 
     table.total-table td.tlabel {
@@ -548,13 +771,13 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
     table.total-table tr.grand td {
       border-top: 2px solid var(--brand);
       font-weight: 700;
-      font-size: 13px;
+      font-size: 16px;
       color: var(--brand-dark);
       padding-top: 8px;
     }
 
     .syarat {
-      font-size: 10.5px;
+      font-size: 12.5px;
       color: #555;
       margin-bottom: 28px;
     }
@@ -572,14 +795,14 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
 
     .ttd .box {
       text-align: center;
-      width: 220px;
+      width: 290px;
     }
 
     .ttd .line {
       margin-top: 60px;
       border-top: 1px solid #333;
       padding-top: 4px;
-      font-size: 11px;
+      font-size: 13px;
     }
 
     @media print {
@@ -607,13 +830,43 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
     }
   </style>
 </head>
+<?php endif; ?>
 
 <body>
 
   <div class="sheet">
 
+  <?php
+  // Jumlah kolom tabel item: 8 dengan kolom GAMBAR, 7 tanpa (penawaran manual tanpa foto)
+  $jk = ($is_manual_cetak && !$ada_foto_manual) ? 7 : 8;
+  ?>
+  <?php if ($mode_excel): ?>
+    <!-- Kop Surat (Excel). <col> di tabel pertama menentukan lebar kolom sheet. -->
+    <table>
+      <?php if ($jk === 8): ?><col width="100"><?php endif; ?>
+      <col width="360"><col width="80"><col width="80"><col width="95"><col width="55"><col width="140"><col width="150">
+      <?php
+      // Logo di kolom A (4 baris kop), teks kop di kolom sisanya
+      $logo_xl  = $img_xl('uploads/logo/Logo.jpeg', 'Logo', 70);
+      $kop_span = $jk - 1;
+      ?>
+      <tr>
+        <td rowspan="4" class="logo-kop"><?= $logo_xl; ?></td>
+        <td colspan="<?= $kop_span; ?>" class="judul">PT OUPAI PINTU JENDELA INDONESIA</td>
+      </tr>
+      <tr><td colspan="<?= $kop_span; ?>" class="tengah"><b>Manufaktur Pintu &amp; Jendela</b> <span class="cn">| 门窗制造厂</span></td></tr>
+      <tr><td colspan="<?= $kop_span; ?>" class="tengah">Jl. Prof. Dr. Hamka No.45, Tambakaji, 50185, Kec. Ngaliyan Kota Semarang, Jawa Tengah, Indonesia</td></tr>
+      <tr><td colspan="<?= $kop_span; ?>" class="tengah">Telp: 085819570958 &bull; Email: ptoupaipintujendelaindonesia@gmail.com</td></tr>
+      <tr><td colspan="<?= $jk; ?>" style="border-bottom: 2pt double #1f7a45;"></td></tr>
+      <tr><td colspan="<?= $jk; ?>"></td></tr>
+    </table>
+  <?php else: ?>
+
     <!-- Tombol Aksi (Tidak Ikut Tercetak) -->
     <div class="action-bar no-print">
+      <a href="<?= site_url('penawaran/excel/' . (int) $header->id . '?termin=' . rawurlencode($termin ?? '50_50')); ?>" class="btn-cetak btn-excel" style="text-decoration:none; background:#217346;">
+        <i class="bi bi-file-earmark-excel"></i> Download Excel
+      </a>
       <button onclick="window.print()" class="btn-cetak">
         <i class="bi bi-printer"></i> Cetak / Simpan PDF
       </button>
@@ -633,52 +886,196 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
         </div>
       </div>
     </div>
+  <?php endif; ?>
 
+    <?php
+    // Excel: label 2 kolom kalau ada kolom GAMBAR (supaya tidak terpotong), ":" 1 kolom, nilai sisanya
+    $span_label = ($mode_excel && $jk === 8) ? 2 : 1;
+    $label_info = $span_label > 1 ? ' colspan="2"' : '';
+    $nilai_info = $mode_excel ? ' colspan="' . ($jk - $span_label) . '" class="teks"' : '';
+    ?>
     <!-- Info Surat -->
     <table class="info-surat">
       <tr>
-        <td class="label">Tanggal / 日期 </td>
-        <td class="sep">:</td>
-        <td><?= date('d/m/Y', strtotime($header->tanggal)); ?></td>
+        <td class="label"<?= $label_info ?? ''; ?>>Tanggal / 日期 </td>
+        <?php if (!$mode_excel): ?><td class="sep">:</td><?php endif; ?>
+        <td<?= $nilai_info; ?>><?= $mode_excel ? ': ' : ''; ?><?= date('d/m/Y', strtotime($header->tanggal)); ?></td>
       </tr>
       <tr>
-        <td class="label">No. Surat / 参考编号</td>
-        <td class="sep">:</td>
-        <td><?= html_escape($header->no_surat); ?></td>
+        <td class="label"<?= $label_info ?? ''; ?>>No. Surat / 参考编号</td>
+        <?php if (!$mode_excel): ?><td class="sep">:</td><?php endif; ?>
+        <td<?= $nilai_info; ?>><?= $mode_excel ? ': ' : ''; ?><?= html_escape($header->no_surat); ?></td>
+      </tr>
+      <?php if (($header->jenis_penjualan ?? 'biasa') === 'konsinyasi'): ?>
+      <tr>
+        <td class="label"<?= $label_info ?? ''; ?>>Sifat / 性质</td>
+        <?php if (!$mode_excel): ?><td class="sep">:</td><?php endif; ?>
+        <td<?= $nilai_info; ?>><?= $mode_excel ? ': ' : ''; ?><strong>Konsinyasi (titip jual)</strong> &mdash; hanya barang yang terjual yang ditagihkan sesuai harga ini; barang yang tidak terjual ditarik kembali.</td>
+      </tr>
+      <?php endif; ?>
+      <tr>
+        <td class="label"<?= $label_info ?? ''; ?>>Nama Perusahaan Klien / 客户公司名称 </td>
+        <?php if (!$mode_excel): ?><td class="sep">:</td><?php endif; ?>
+        <td<?= $nilai_info; ?>><?= $mode_excel ? ': ' : ''; ?><?= html_escape($header->customer ?? '-'); ?></td>
       </tr>
       <tr>
-        <td class="label">Nama Perusahaan Klien / 客户公司名称 </td>
-        <td class="sep">:</td>
-        <td><?= html_escape($header->customer ?? '-'); ?></td>
+        <td class="label"<?= $label_info ?? ''; ?>>Informasi Kontak / 联系信息</td>
+        <?php if (!$mode_excel): ?><td class="sep">:</td><?php endif; ?>
+        <td<?= $nilai_info; ?>><?= $mode_excel ? ': ' : ''; ?><?= !empty($header->customer_telepon) ? html_escape($header->customer_telepon) : '-'; ?></td>
       </tr>
       <tr>
-        <td class="label">Informasi Kontak / 联系信息</td>
-        <td class="sep">:</td>
-        <td><?= !empty($header->customer_telepon) ? html_escape($header->customer_telepon) : '-'; ?></td>
+        <td class="label"<?= $label_info ?? ''; ?>>Alamat Surat / 邮寄地址</td>
+        <?php if (!$mode_excel): ?><td class="sep">:</td><?php endif; ?>
+        <td<?= $nilai_info; ?>><?= $mode_excel ? ': ' : ''; ?><?= !empty($header->customer_alamat) ? html_escape($header->customer_alamat) : '-'; ?></td>
       </tr>
-      <tr>
-        <td class="label">Alamat Surat / 邮寄地址</td>
-        <td class="sep">:</td>
-        <td><?= !empty($header->customer_alamat) ? html_escape($header->customer_alamat) : '-'; ?></td>
-      </tr>
+      <?php if ($mode_excel): ?><tr><td colspan="<?= $jk; ?>"></td></tr><?php endif; ?>
     </table>
 
     <!-- Tabel Item -->
     <table class="item-table">
       <thead>
         <tr>
-          <th>GAMBAR<br><span class="cn">图片</span></th>
+          <?php if (!$is_manual_cetak || $ada_foto_manual): ?>
+            <th>GAMBAR<br><span class="cn">图片</span></th>
+          <?php endif; ?>
           <th>Deskripsi<br><span class="cn">描述</span></th>
           <th>Lebar (mm)<br><span class="cn">宽 (mm)</span></th>
           <th>Tinggi (mm)<br><span class="cn">高 (mm)</span></th>
           <th>Total Luas (m²)<br><span class="cn">总面积 (m²)</span></th>
           <th>Qty<br><span class="cn">数量</span></th>
-          <th>Harga / Unit</th>
+          <th><?= $is_manual_cetak ? 'Harga / m²' : 'Harga / Unit'; ?></th>
           <th>Total Harga<br><span class="cn">总计</span></th>
         </tr>
       </thead>
       <tbody>
         <?php $jumlah_unit = 0; ?>
+        <?php if ($is_manual_cetak): ?>
+          <?php
+          // Baris aksesoris: [foto] | nama | - | - | - | qty | harga | total
+          $baris_aks_manual = function ($ak) use ($ada_foto_manual, $foto_ada, $fmt_luas, &$rp_isi, $xn, $mode_excel, $img_xl) {
+            $ak_img_xl = ($mode_excel && $foto_ada($ak->foto ?? '')) ? $img_xl('uploads/penawaran/' . $ak->foto, $ak->nama, 55) : '';
+            ?>
+            <tr class="aksesoris-row"<?= $ak_img_xl !== '' ? ' style="height:45pt"' : ''; ?>>
+              <?php if ($ada_foto_manual): ?>
+                <td class="gambar-cell aks">
+                  <?php if ($mode_excel): ?>
+                    <?= $ak_img_xl; ?>
+                  <?php elseif ($foto_ada($ak->foto ?? '')): ?>
+                    <img src="<?= base_url('uploads/penawaran/' . rawurlencode($ak->foto)); ?>" alt="<?= html_escape($ak->nama); ?>">
+                  <?php endif; ?>
+                </td>
+              <?php endif; ?>
+              <td class="deskripsi-cell">
+                <strong>Aksesoris<span class="cn">/ 配件</span>:</strong>
+                <?= html_escape($ak->nama); ?>
+              </td>
+              <td class="num"></td>
+              <td class="num"></td>
+              <td class="num"></td>
+              <td class="num"><?= (int) $ak->qty; ?></td>
+              <?php $ak_tot = isset($ak->total_harga) ? (float) $ak->total_harga : (int) $ak->qty * (float) $ak->harga; ?>
+              <td class="money"<?= $xn($ak->harga); ?>><?= $rp_isi($ak->harga); ?></td>
+              <td class="money"<?= $xn($ak_tot); ?>><?= $rp_isi($ak_tot); ?></td>
+            </tr>
+            <?php
+          };
+
+          // Baris detail kaca: [kosong] | nama | - | - | luas | - | harga/m² | total
+          $baris_kaca_manual = function ($kc) use ($ada_foto_manual, $fmt_luas, &$rp_isi, $xn) {
+            ?>
+            <tr class="kaca-row">
+              <?php if ($ada_foto_manual): ?><td class="gambar-cell aks"></td><?php endif; ?>
+              <td class="deskripsi-cell"><?= html_escape($kc->nama); ?></td>
+              <td class="num"></td>
+              <td class="num"></td>
+              <?php $kc_tot = isset($kc->total_harga) ? (float) $kc->total_harga : (float) $kc->luas * (float) $kc->harga; ?>
+              <td class="num luas"<?= $xn($kc->luas); ?>><?= (float) $kc->luas > 0 ? $fmt_luas($kc->luas) : ''; ?></td>
+              <td class="num"></td>
+              <td class="money"<?= $xn($kc->harga); ?>><?= $rp_isi($kc->harga); ?></td>
+              <td class="money"<?= $xn($kc_tot); ?>><?= $rp_isi($kc_tot); ?></td>
+            </tr>
+            <?php
+          };
+          // Penawaran manual: tampilkan SEMUA isian form manual (urutan sama dengan form).
+          // Baris yang isiannya kosong otomatis tidak dicetak (dicek di $render_spek).
+          $spek_manual = ['nama', 'warna', 'finishing', 'komponen', 'tebal', 'kusen_daun'];
+
+          // Rupiah untuk cetak manual: kalau nilainya 0 (tidak diisi), sel dibiarkan kosong
+          $rp_isi = function ($v) {
+            return ((float) $v > 0) ? 'Rp ' . number_format((float) $v, 0, ',', '.') : '';
+          };
+          ?>
+
+          <?php foreach ($kelompok as $grp): ?>
+            <?php
+            $jumlah_baris = count($grp['baris']);
+            $aks_grp = [];
+            $kc_grp  = [];
+            foreach ($grp['baris'] as $b_g) {
+              foreach (($b_g->aksesoris ?? []) as $a_g) $aks_grp[] = $a_g;
+              foreach (($b_g->kaca ?? []) as $k_g) $kc_grp[] = $k_g;
+            }
+            $baris_pertama = TRUE;
+            ?>
+            <?php foreach ($grp['baris'] as $it): $jumlah_unit += (int) $it->qty; ?>
+              <?php
+              $lebar_it = (int) $it->lebar_mm;
+              $tinggi_it = (int) $it->tinggi_mm;
+              // Total luas = luas per unit x qty, dibulatkan 2 angka di belakang koma
+              $luas_it = $total_luas($it->luas_m2 ?? 0, max(1, (int) $it->qty));
+
+              // total_harga di database = barang + aksesoris + kaca; baris barang
+              // hanya menampilkan bagian barangnya (aksesoris & kaca punya baris sendiri).
+              $total_lain = 0;
+              foreach (($it->aksesoris ?? []) as $a_t) {
+                $total_lain += isset($a_t->total_harga) ? (float) $a_t->total_harga : (int) $a_t->qty * (float) $a_t->harga;
+              }
+              foreach (($it->kaca ?? []) as $k_t) {
+                $total_lain += isset($k_t->total_harga) ? (float) $k_t->total_harga : (float) $k_t->luas * (float) $k_t->harga;
+              }
+              $total_barang_it = max(0, (float) $it->total_harga - $total_lain);
+              ?>
+              <tr>
+                <?php if ($baris_pertama): ?>
+                  <?php if ($ada_foto_manual): ?>
+                    <td class="gambar-cell" rowspan="<?= $jumlah_baris; ?>">
+                      <?php if ($mode_excel): ?>
+                        <?= $foto_ada($grp['foto'] ?? '') ? $img_xl('uploads/penawaran/' . $grp['foto'], $grp['jenis_item']) : ''; ?>
+                      <?php elseif ($foto_ada($grp['foto'] ?? '')): ?>
+                        <img src="<?= base_url('uploads/penawaran/' . rawurlencode($grp['foto'])); ?>" alt="<?= html_escape($grp['jenis_item']); ?>">
+                      <?php endif; ?>
+                    </td>
+                  <?php endif; ?>
+                  <td class="deskripsi-cell" rowspan="<?= $jumlah_baris; ?>">
+                    <?php $render_spek($spek_manual, $grp, 'Jenis', TRUE); ?>
+                  </td>
+                <?php endif; ?>
+                <?php if ($lebar_it <= 0 && $tinggi_it <= 0 && trim((string) ($it->ukuran_teks ?? '')) !== ''): ?>
+                  <?php /* Data lama (sebelum ada input lebar x tinggi): tampilkan ukuran teks apa adanya */ ?>
+                  <td class="num" colspan="3"><?= html_escape($it->ukuran_teks); ?></td>
+                <?php else: ?>
+                  <td class="num"><?= $lebar_it > 0 ? $lebar_it : ''; ?></td>
+                  <td class="num"><?= $tinggi_it > 0 ? $tinggi_it : ''; ?></td>
+                  <td class="num luas"<?= $xn($luas_it); ?>><?= $luas_it > 0 ? $fmt_luas($luas_it) : ''; ?></td>
+                <?php endif; ?>
+                <td class="num"><?= (int) $it->qty > 0 ? (int) $it->qty : ''; ?></td>
+                <td class="money"<?= $xn($it->harga_unit); ?>><?= $rp_isi($it->harga_unit); ?></td>
+                <td class="money"<?= $xn($total_barang_it); ?>><?= $rp_isi($total_barang_it); ?></td>
+              </tr>
+              <?php $baris_pertama = FALSE; ?>
+            <?php endforeach; ?>
+
+            <?php foreach ($aks_grp as $ak) $baris_aks_manual($ak); ?>
+            <?php foreach ($kc_grp as $kc) $baris_kaca_manual($kc); ?>
+          <?php endforeach; ?>
+
+          <?php /* Item tanpa barang (hanya aksesoris / kaca) */ ?>
+          <?php foreach ($items_aks_saja as $ik): ?>
+            <?php foreach (($ik->aksesoris ?? []) as $ak) $baris_aks_manual($ak); ?>
+            <?php foreach (($ik->kaca ?? []) as $kc) $baris_kaca_manual($kc); ?>
+          <?php endforeach; ?>
+
+        <?php else: ?>
         <?php foreach ($kelompok as $grp): ?>
           <?php
           $jumlah_baris  = count($grp['baris']);
@@ -695,26 +1092,27 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
             $b_qty  = (int) ($br_aks->qty_books ?? 0);
             $b_hrg  = (float) ($br_aks->harga_m2_books ?? 0);
             if ($b_luas > 0 && $b_qty > 0) {
+              $b_luas_total = $total_luas($b_luas, $b_qty);
               $books_rows[] = (object) [
                 'nama'      => 'Books Penutup',
                 'lebar_mm'  => $br_aks->lebar_m2_books,
                 'tinggi_mm' => $br_aks->tinggi_m2_books,
-                'luas'      => $b_luas,
+                'luas'      => $b_luas_total,
                 'qty'       => $b_qty,
                 'harga'     => $b_hrg,
-                'total'     => $b_luas * $b_qty * $b_hrg,
+                'total'     => $b_luas_total * $b_hrg,
               ];
             }
             // Biaya Instalasi (rolling door): luas billing x qty x tarif pasang per m²
             $i_qty = (float) ($br_aks->qty_instalasi ?? 0);
             $i_hrg = (float) ($br_aks->harga_m2_instalasi ?? 0);
             if ($i_qty > 0 || $i_hrg > 0) {
-              $i_luas = (float) ($br_aks->luas_billing_m2 ?? $br_aks->luas_m2 ?? 0);
+              $i_luas = $total_luas($br_aks->luas_billing_m2 ?? $br_aks->luas_m2 ?? 0, $i_qty);
               $inst_rows[] = (object) [
                 'luas'  => $i_luas,
                 'qty'   => $i_qty,
                 'harga' => $i_hrg,
-                'total' => $i_luas * $i_qty * $i_hrg,
+                'total' => $i_luas * $i_hrg,
               ];
             }
             foreach (($br_aks->aksesoris ?? []) as $ak_row) {
@@ -736,7 +1134,7 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
                 'luas'      => (float) $kaca_row->luas,
                 'qty'       => null,
                 'harga'     => (float) $kaca_row->harga,
-                'total'     => isset($kaca_row->total_harga) ? (float) $kaca_row->total_harga : (float) $kaca_row->luas * (float) $ak_row->harga,
+                'total'     => isset($kaca_row->total_harga) ? (float) $kaca_row->total_harga : (float) $kaca_row->luas * (float) $kaca_row->harga,
               ];
             }
           }
@@ -751,7 +1149,7 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
             $spek_atas  = array_slice($baris_spek_grp, 0, $pos_dim + 1);
             $spek_bawah = array_slice($baris_spek_grp, $pos_dim + 1);
           }
-          $jumlah_baris_total = $jumlah_baris + count($books_rows) + ($ada_bawah ? 1 : 0) + count($aks_rows) + count($inst_rows);
+          $jumlah_baris_total = $jumlah_baris + count($books_rows) + ($ada_bawah ? 1 : 0) + count($aks_rows) + count($kc_rows) + count($inst_rows);
 
           $baris_pertama = TRUE;
           ?>
@@ -759,7 +1157,19 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
             <tr>
               <?php if ($baris_pertama): ?>
                 <td class="gambar-cell" rowspan="<?= $jumlah_baris_total; ?>">
-                  <?php if (!empty($grp['gambar'])): ?>
+                  <?php if ($mode_excel): ?>
+                    <?php
+                    $img_grp = !empty($grp['foto']) ? $img_xl('uploads/penawaran/' . $grp['foto'], $grp['jenis_item']) : '';
+                    if ($img_grp === '' && !empty($grp['gambar'])) {
+                      $img_grp = $img_xl($folder_gambar_barang . $grp['gambar'], $grp['jenis_item']);
+                    }
+                    echo $img_grp;
+                    ?>
+                  <?php elseif (!empty($grp['foto'])): ?>
+                    <img src="<?= base_url('uploads/penawaran/' . $grp['foto']); ?>"
+                      alt="<?= html_escape($grp['jenis_item']); ?>"
+                      onerror="this.parentElement.innerHTML='<div class=&quot;gambar-kosong&quot;><i class=&quot;bi bi-image&quot;></i></div>'">
+                  <?php elseif (!empty($grp['gambar'])): ?>
                     <img src="<?= base_url($folder_gambar_barang . $grp['gambar']); ?>"
                       alt="<?= html_escape($grp['jenis_item']); ?>"
                       onerror="this.parentElement.innerHTML='<div class=&quot;gambar-kosong&quot;><i class=&quot;bi bi-image&quot;></i></div>'">
@@ -777,11 +1187,16 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
                 </td>
               <?php endif; ?>
               <?php list($uk_l, $uk_t) = $ukuran_cetak($it); ?>
-              <td class="num"><?= $uk_l; ?></td>
-              <td class="num"><?= $uk_t; ?></td>
-              <td class="num"><?= $fmt_luas($it->luas_billing_m2 ?? $it->luas_m2); ?></td>
+              <?php if (($header->tipe ?? 'rumus') === 'manual'): ?>
+                <td class="num" colspan="3"><?= html_escape($it->ukuran_teks ?? ''); ?></td>
+              <?php else: ?>
+                <td class="num"><?= $uk_l; ?></td>
+                <td class="num"><?= $uk_t; ?></td>
+                <?php $luas_tot_it = $total_luas($it->luas_billing_m2 ?? $it->luas_m2, (int) $it->qty); ?>
+                <td class="num luas"<?= $xn($luas_tot_it); ?>><?= $fmt_luas($luas_tot_it); ?></td>
+              <?php endif; ?>
               <td class="num"><?= (int) $it->qty; ?></td>
-              <td class="money">Rp <?= number_format((float) $it->harga_unit, 0, ',', '.'); ?></td>
+              <td class="money"<?= $xn($it->harga_unit); ?>>Rp <?= number_format((float) $it->harga_unit, 0, ',', '.'); ?></td>
               <?php
               // total_harga di database sudah termasuk aksesoris; di baris barang
               // tampilkan bagian barangnya saja (aksesoris punya baris sendiri di bawah).
@@ -790,12 +1205,16 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
                 $total_aks_it += isset($ak_it->total_harga) ? (float) $ak_it->total_harga : (int) $ak_it->qty * (float) $ak_it->harga;
               }
               // Books penutup juga sudah termasuk di total_harga; tampil di baris sendiri
-              $total_aks_it += (float) ($it->luas_m2_books ?? 0) * (int) ($it->qty_books ?? 0) * (float) ($it->harga_m2_books ?? 0);
+              $total_aks_it += $total_luas($it->luas_m2_books ?? 0, (int) ($it->qty_books ?? 0)) * (float) ($it->harga_m2_books ?? 0);
               // Biaya instalasi juga sudah termasuk di total_harga; tampil di baris sendiri
-              $total_aks_it += (float) ($it->luas_billing_m2 ?? $it->luas_m2 ?? 0) * (float) ($it->qty_instalasi ?? 0) * (float) ($it->harga_m2_instalasi ?? 0);
+              $total_aks_it += $total_luas($it->luas_billing_m2 ?? $it->luas_m2 ?? 0, (float) ($it->qty_instalasi ?? 0)) * (float) ($it->harga_m2_instalasi ?? 0);
+              // Detail kaca juga sudah termasuk di total_harga; tampil di baris sendiri
+              foreach (($it->kaca ?? []) as $kc_it) {
+                $total_aks_it += isset($kc_it->total_harga) ? (float) $kc_it->total_harga : (float) $kc_it->luas * (float) $kc_it->harga;
+              }
               $total_barang_it = max(0, (float) $it->total_harga - $total_aks_it);
               ?>
-              <td class="money">Rp <?= number_format($total_barang_it, 0, ',', '.'); ?></td>
+              <td class="money"<?= $xn($total_barang_it); ?>>Rp <?= number_format($total_barang_it, 0, ',', '.'); ?></td>
             </tr>
             <?php $baris_pertama = FALSE; ?>
           <?php endforeach; ?>
@@ -804,6 +1223,9 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
           <?php foreach ($books_rows as $bk): ?>
             <tr class="books-row">
               <td class="deskripsi-cell">
+                <?php if ($mode_excel): ?>
+                Ukuran Books Penutup / 卷帘门罩壳尺寸: <?= $bk->lebar_mm !== null ? (int) round((float) $bk->lebar_mm) : ''; ?> x <?= $bk->tinggi_mm !== null ? (int) round((float) $bk->tinggi_mm) : ''; ?> mm
+                <?php else: ?>
                 <table class="spek-table">
                   <tr>
                     <td class="spek-label" style="vertical-align: middle; width: 35%; white-space: normal;">
@@ -827,13 +1249,14 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
                     </td>
                   </tr>
                 </table>
+                <?php endif; ?>
               </td>
               <td class="num"><?= $bk->lebar_mm !== null ? (int) round((float) $bk->lebar_mm) : ''; ?></td>
               <td class="num"><?= $bk->tinggi_mm !== null ? (int) round((float) $bk->tinggi_mm) : ''; ?></td>
-              <td class="num"><?= $fmt_luas($bk->luas); ?></td>
+              <td class="num luas"<?= $xn($bk->luas); ?>><?= $fmt_luas($bk->luas); ?></td>
               <td class="num"><?= (int) $bk->qty; ?></td>
-              <td class="money">Rp <?= number_format((float) $bk->harga, 0, ',', '.'); ?></td>
-              <td class="money">Rp <?= number_format((float) $bk->total, 0, ',', '.'); ?></td>
+              <td class="money"<?= $xn($bk->harga); ?>>Rp <?= number_format((float) $bk->harga, 0, ',', '.'); ?></td>
+              <td class="money"<?= $xn($bk->total); ?>>Rp <?= number_format((float) $bk->total, 0, ',', '.'); ?></td>
             </tr>
           <?php endforeach; ?>
 
@@ -864,22 +1287,22 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
               <td class="num"></td>
               <td class="num"></td>
               <td class="num"><?= (int) $ak->qty; ?></td>
-              <td class="money">Rp <?= number_format((float) $ak->harga, 0, ',', '.'); ?></td>
-              <td class="money">Rp <?= number_format((float) $ak->total, 0, ',', '.'); ?></td>
+              <td class="money"<?= $xn($ak->harga); ?>>Rp <?= number_format((float) $ak->harga, 0, ',', '.'); ?></td>
+              <td class="money"<?= $xn($ak->total); ?>>Rp <?= number_format((float) $ak->total, 0, ',', '.'); ?></td>
             </tr>
           <?php endforeach; ?>
 
           <?php /* Baris kaca (paling bawah): nama -> Deskripsi, qty -> Qty, harga -> Harga / Unit */ ?>
           <?php foreach ($kc_rows as $kaca): ?>
             <tr class="kaca-row">
-              <td class="deskripsi-cell" colspan="4" style="text-align: right;">
+              <td class="deskripsi-cell" colspan="3" style="text-align: right;">
                 <?= html_escape($kaca->nama); ?>
               </td>
              
-              <td class="num"><?=  $fmt_luas($kaca->luas) ; ?></td>
+              <td class="num luas"<?= $xn($kaca->luas); ?>><?=  $fmt_luas($kaca->luas) ; ?></td>
               <td class="num"></td>
-              <td class="money">Rp <?= number_format((float) $kaca->harga, 0, ',', '.'); ?></td>
-              <td class="money">Rp <?= number_format((float) $kaca->total, 0, ',', '.'); ?></td>
+              <td class="money"<?= $xn($kaca->harga); ?>>Rp <?= number_format((float) $kaca->harga, 0, ',', '.'); ?></td>
+              <td class="money"<?= $xn($kaca->total); ?>>Rp <?= number_format((float) $kaca->total, 0, ',', '.'); ?></td>
             </tr>
           <?php endforeach; ?>
 
@@ -892,48 +1315,92 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
               </td>
               <td class="num"></td>
               <td class="num"></td>
-              <td class="num"><?= ($ins->qty > 0 && $ins->harga > 0 && $ins->luas > 0) ? $fmt_luas($ins->luas) : ''; ?></td>
+              <?php $ins_tampil_luas = ($ins->qty > 0 && $ins->harga > 0 && $ins->luas > 0); ?>
+              <td class="num luas"<?= $ins_tampil_luas ? $xn($ins->luas) : ''; ?>><?= $ins_tampil_luas ? $fmt_luas($ins->luas) : ''; ?></td>
               <td class="num"><?= $ins->qty > 0 ? (int) $ins->qty : ''; ?></td>
-              <td class="money"><?= $ins->harga > 0 ? 'Rp ' . number_format($ins->harga, 0, ',', '.') : ''; ?></td>
-              <td class="money"><?= $ins->total > 0 ? 'Rp ' . number_format($ins->total, 0, ',', '.') : ''; ?></td>
+              <td class="money"<?= $xn($ins->harga); ?>><?= $ins->harga > 0 ? 'Rp ' . number_format($ins->harga, 0, ',', '.') : ''; ?></td>
+              <td class="money"<?= $xn($ins->total); ?>><?= $ins->total > 0 ? 'Rp ' . number_format($ins->total, 0, ',', '.') : ''; ?></td>
             </tr>
           <?php endforeach; ?>
         <?php endforeach; ?>
+
+        <?php /* Item tanpa barang (hanya aksesoris / kaca) - penawaran manual */ ?>
+        <?php foreach ($items_aks_saja as $ik): ?>
+          <?php foreach (($ik->aksesoris ?? []) as $ak): ?>
+            <tr class="aksesoris-row">
+              <td></td>
+              <td class="deskripsi-cell">
+                <strong>Aksesoris<span class="cn">/ 配件</span>:</strong>
+                <?= html_escape($ak->nama); ?>
+              </td>
+              <td class="num"></td>
+              <td class="num"></td>
+              <td class="num"></td>
+              <td class="num"><?= (int) $ak->qty; ?></td>
+              <?php $ak_tot = isset($ak->total_harga) ? (float) $ak->total_harga : (int) $ak->qty * (float) $ak->harga; ?>
+              <td class="money"<?= $xn($ak->harga); ?>>Rp <?= number_format((float) $ak->harga, 0, ',', '.'); ?></td>
+              <td class="money"<?= $xn($ak_tot); ?>>Rp <?= number_format(isset($ak->total_harga) ? (float) $ak->total_harga : (int) $ak->qty * (float) $ak->harga, 0, ',', '.'); ?></td>
+            </tr>
+          <?php endforeach; ?>
+          <?php foreach (($ik->kaca ?? []) as $kc): ?>
+            <tr class="kaca-row">
+              <td></td>
+              <?php $kc_tot = isset($kc->total_harga) ? (float) $kc->total_harga : (float) $kc->luas * (float) $kc->harga; ?>
+              <td class="deskripsi-cell"><?= html_escape($kc->nama); ?></td>
+              <td class="num"></td>
+              <td class="num"></td>
+              <td class="num luas"<?= $xn($kc->luas); ?>><?= $fmt_luas($kc->luas); ?></td>
+              <td class="num"></td>
+              <td class="money"<?= $xn($kc->harga); ?>>Rp <?= number_format((float) $kc->harga, 0, ',', '.'); ?></td>
+              <td class="money"<?= $xn($kc_tot); ?>>Rp <?= number_format(isset($kc->total_harga) ? (float) $kc->total_harga : (float) $kc->luas * (float) $kc->harga, 0, ',', '.'); ?></td>
+            </tr>
+          <?php endforeach; ?>
+        <?php endforeach; ?>
+        <?php endif; ?>
       </tbody>
     </table>
 
+    <?php // Excel: label menempati 6 kolom, nilai tepat di kolom Total Harga
+    $tl = $mode_excel ? ' colspan="' . ($jk - 1) . '"' : ''; ?>
     <table class="total-table">
+      <?php if ($mode_excel): ?><tr><td colspan="<?= $jk; ?>"></td></tr><?php endif; ?>
+      <?php if ($mode_excel): ?>
       <tr>
-        <td class="tlabel">Jumlah unit / 单元数量 : <?= $jumlah_unit; ?></td>
-        <td class="tval">Subtotal: Rp <?= number_format((float) $header->subtotal, 0, ',', '.'); ?></td>
+        <td class="tlabel"<?= $tl; ?>>Jumlah unit / 单元数量</td>
+        <td class="tqty"><?= (int) $jumlah_unit; ?></td>
+      </tr>
+      <?php endif; ?>
+      <tr>
+        <td class="tlabel"<?= $tl; ?>><?= $mode_excel ? 'Subtotal / 小计' : 'Jumlah unit / 单元数量 : ' . $jumlah_unit; ?></td>
+        <td class="tval"<?= $xn($header->subtotal); ?>>Subtotal: Rp <?= number_format((float) $header->subtotal, 0, ',', '.'); ?></td>
       </tr>
       <?php if ((float) ($header->biaya_pasang ?? 0) > 0): ?>
           <tr>
-            <td class="tlabel">Biaya Pemasangan /  安装费用</td>
-            <td class="tval">Rp <?= number_format((float) $header->biaya_pasang, 0, ',', '.'); ?></td>
+            <td class="tlabel"<?= $tl; ?>>Biaya Pemasangan /  安装费用</td>
+            <td class="tval"<?= $xn($header->biaya_pasang); ?>>Rp <?= number_format((float) $header->biaya_pasang, 0, ',', '.'); ?></td>
           </tr>
       <?php endif; ?>
       <?php if ((float) ($header->biaya_ongkir ?? 0) > 0): ?>
         <tr>
-          <td class="tlabel">Biaya Pengiriman / 运费</td>
-          <td class="tval">Rp <?= number_format((float) $header->biaya_ongkir, 0, ',', '.'); ?></td>
+          <td class="tlabel"<?= $tl; ?>>Biaya Pengiriman / 运费</td>
+          <td class="tval"<?= $xn($header->biaya_ongkir); ?>>Rp <?= number_format((float) $header->biaya_ongkir, 0, ',', '.'); ?></td>
         </tr>
       <?php endif; ?>
       <?php if ((float) $header->ppn_persen > 0): ?>
         <tr>
-          <td class="tlabel">PPN <?= rtrim(rtrim(number_format($header->ppn_persen, 2), '0'), '.'); ?>%</td>
-          <td class="tval">Rp <?= number_format((float) $header->ppn_nominal, 0, ',', '.'); ?></td>
+          <td class="tlabel"<?= $tl; ?>>PPN <?= rtrim(rtrim(number_format($header->ppn_persen, 2), '0'), '.'); ?>%</td>
+          <td class="tval"<?= $xn($header->ppn_nominal); ?>>Rp <?= number_format((float) $header->ppn_nominal, 0, ',', '.'); ?></td>
         </tr>
       <?php endif; ?>
       <?php if ((float) $header->pph_persen > 0): ?>
         <tr>
-          <td class="tlabel">PPh <?= rtrim(rtrim(number_format($header->pph_persen, 2), '0'), '.'); ?>%</td>
-          <td class="tval">Rp <?= number_format((float) $header->pph_nominal, 0, ',', '.'); ?></td>
+          <td class="tlabel"<?= $tl; ?>>PPh <?= rtrim(rtrim(number_format($header->pph_persen, 2), '0'), '.'); ?>% (dipotong customer)<?= !empty($header->pph_ongkir) ? ', termasuk ongkir' : ''; ?></td>
+          <td class="tval"<?= $xn(-(float) $header->pph_nominal); ?>>- Rp <?= number_format((float) $header->pph_nominal, 0, ',', '.'); ?></td>
         </tr>
       <?php endif; ?>
       <tr class="grand">
-        <td class="tlabel">Grand Total</td>
-        <td class="tval">Rp <?= number_format((float) $header->grand_total, 0, ',', '.'); ?></td>
+        <td class="tlabel"<?= $tl; ?>>Grand Total</td>
+        <td class="tval"<?= $xn($header->grand_total); ?>>Rp <?= number_format((float) $header->grand_total, 0, ',', '.'); ?></td>
       </tr>
     </table>
 
@@ -971,6 +1438,42 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
       : 'Pembayaran transfer ke Bank BCA 8715845471 atas nama MAHMUDI / 请将款项转账至 BCA 银行 8715845471 账户，收款人为 MAHMUDI。';
     ?>
 
+    <?php if ($mode_excel): ?>
+    <?php /* Excel: teks panjang ditaruh di kolom A tanpa wrap supaya tampil melewati kolom kosong di kanannya */ ?>
+    <?php
+    $syarat_xl = [
+      $teks_bayar,
+      $teks_bank,
+      'Barang pesanan yang sudah diproduksi tidak dapat dibatalkan / 已生产完毕的订单商品无法取消。',
+      'Penawaran ini tidak bisa untuk dipilih pilih itemnya, apabila ada perubahan dibuatkan penawaran baru / 此优惠不适用于特定商品。如有变更，我们将提供新的优惠。',
+      'Toleransi untuk produksi &plusmn; 2.0mm / 生产容差 &plusmn; 2.0mm',
+      $teks_biaya,
+    ];
+    ?>
+    <table>
+      <tr><td colspan="<?= $jk; ?>"></td></tr>
+      <tr><td class="lepas"><b>Syarat &amp; Ketentuan:</b></td></tr>
+      <?php foreach ($syarat_xl as $no_s => $s_teks): ?>
+        <tr><td colspan="<?= $jk; ?>" class="teks wrap"><?= ($no_s + 1) . '. ' . $s_teks; ?></td></tr>
+      <?php endforeach; ?>
+      <?php if (!empty($header->catatan)): ?>
+        <tr><td colspan="<?= $jk; ?>"></td></tr>
+        <tr><td colspan="<?= $jk; ?>" class="teks wrap"><b>Catatan tambahan:</b> <?= $nl_xl($header->catatan); ?></td></tr>
+      <?php endif; ?>
+      <tr><td colspan="<?= $jk; ?>"></td></tr>
+      <tr>
+        <td class="tengah"<?= $jk === 8 ? ' colspan="2"' : ''; ?>>Hormat kami,</td>
+        <td colspan="2"></td>
+        <td colspan="3" class="tengah">Disetujui oleh,</td>
+      </tr>
+      <tr><td colspan="<?= $jk; ?>" style="height:60px"></td></tr>
+      <tr>
+        <td class="tengah" style="border-top:.5pt solid #333;"<?= $jk === 8 ? ' colspan="2"' : ''; ?>>PT OUPAI PINTU JENDELA INDONESIA</td>
+        <td colspan="2"></td>
+        <td colspan="3" class="tengah" style="border-top:.5pt solid #333;"><?= html_escape($header->customer ?? '-'); ?></td>
+      </tr>
+    </table>
+    <?php else: ?>
     <div class="syarat">
       <strong>Syarat &amp; Ketentuan:</strong>
       <ol>
@@ -998,6 +1501,7 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) {
         <div class="line"><?= html_escape($header->customer ?? '-'); ?></div>
       </div>
     </div>
+    <?php endif; ?>
 
   </div>
 

@@ -9,8 +9,8 @@
  */
 class Komisi extends MY_Controller
 {
-    private $role_lihat  = array('sales', 'super_admin', 'atasan', 'finance');
-    private $role_admin  = array('super_admin', 'atasan', 'finance');
+    private $role_lihat  = array('sales', 'super_admin', 'atasan', 'finance', 'hrd');
+    private $role_admin  = array('super_admin', 'atasan', 'finance', 'hrd');
     private $role_aturan = array('super_admin', 'atasan');
 
     public function __construct()

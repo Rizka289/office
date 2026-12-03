@@ -300,6 +300,37 @@
         ],
 
         [
+            // HRD: data gaji karyawan & penggajian bulanan (sales + komisi). Lihat controllers/Penggajian.php
+            'key'   => 'hrd',
+            'label' => translate_or('pgj_menu_hrd', 'HRD'),
+            'icon'  => 'bi bi-person-vcard',
+            'roles' => ['super_admin', 'hrd', 'atasan', 'finance'],
+            'items' => [
+                [
+                    'key'   => 'penggajian',
+                    'label' => translate_or('pgj_penggajian', 'Penggajian'),
+                    'icon'  => 'bi-cash-coin',
+                    'url'   => 'penggajian',
+                    'roles' => ['super_admin', 'hrd', 'atasan', 'finance'],
+                ],
+                [
+                    'key'   => 'gaji_karyawan',
+                    'label' => translate_or('pgj_data_karyawan', 'Data Karyawan & Gaji'),
+                    'icon'  => 'bi-person-gear',
+                    'url'   => 'penggajian/karyawan',
+                    'roles' => ['super_admin', 'hrd'],
+                ],
+                [
+                    'key'   => 'komisi_hrd',
+                    'label' => translate_or('kms_komisi_sales', 'Komisi Sales'),
+                    'icon'  => 'bi-wallet2',
+                    'url'   => 'komisi/rekap',
+                    'roles' => ['hrd'], // role lain sudah punya di grup Penjualan
+                ],
+            ],
+        ],
+
+        [
             // Khusus sales: lihat penjualan sendiri & komisi yang didapat. Lihat controllers/Komisi.php
             'key'   => 'penjualan_saya',
             'label' => translate_or('kms_menu_penjualan_saya', 'Penjualan Saya'),

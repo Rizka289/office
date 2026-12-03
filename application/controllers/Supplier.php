@@ -49,6 +49,39 @@ class Supplier extends MY_Controller
         ]);
     }
 
+    // Unduh Excel: data sesuai pencarian yang sedang tampil (?search=)
+    public function export_excel()
+    {
+        $search = trim((string) $this->input->get('search', true));
+        $data   = $this->Supplier_model->get_supplier_paginated($search, 1000000, 0);
+
+        $info = array();
+        if ($search !== '') {
+            $info[] = translate_or('exp_pencarian', 'Pencarian') . ': "' . $search . '"';
+        }
+        $info[] = count($data) . ' ' . translate_or('exp_supplier', 'pemasok') . ' · '
+            . translate_or('exp_diunduh', 'diunduh') . ' ' . date('d/m/Y H:i') . ' ' . translate_or('exp_oleh', 'oleh') . ' '
+            . (string) $this->session->userdata('nama');
+
+        $baris = array();
+        foreach ($data as $i => $s) {
+            $baris[] = array(
+                $i + 1,
+                (string) $s->nama,
+                (string) $s->kontak,
+                trim(preg_replace('/\s+/', ' ', (string) $s->alamat)),
+                trim(preg_replace('/\s+/', ' ', (string) $s->deskripsi)),
+            );
+        }
+        $this->kirim_daftar_excel(
+            translate_or('exp_judul_supplier', 'Data Pemasok'), $info,
+            array('No', translate_or('exp_nama_supplier', 'Nama pemasok'), translate_or('exp_kontak', 'Kontak'),
+                translate_or('exp_alamat', 'Alamat'), translate_or('exp_deskripsi', 'Deskripsi / barang')),
+            $baris, array(5, 34, 18, 55, 45),
+            'Data_Pemasok_' . date('Ymd_His')
+        );
+    }
+
     // AJAX: tambah supplier
     public function simpan()
     {

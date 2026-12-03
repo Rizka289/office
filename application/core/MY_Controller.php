@@ -10,7 +10,7 @@
 class MY_Controller extends CI_Controller
 {
     // Role yang dikenal sistem (samakan dengan User::$role_valid)
-    const ROLE_VALID = ['super_admin', 'atasan', 'finance', 'staff_purchasing', 'staff_gudang', 'sales'];
+    const ROLE_VALID = ['super_admin', 'atasan', 'finance', 'staff_purchasing', 'staff_gudang', 'sales', 'hrd'];
 
     // kode bahasa => nama folder di application/language/
     protected $available_languages = [
@@ -113,5 +113,60 @@ class MY_Controller extends CI_Controller
             ->set_status_header($statusCode)
             ->set_content_type('application/json', 'utf-8')
             ->set_output(json_encode($data));
+    }
+
+    /**
+     * Unduh daftar sederhana sebagai Excel (.xlsx). Kalau server tidak punya ekstensi zip,
+     * otomatis jadi CSV (pemisah ";", tetap bisa dibuka di Excel).
+     * Dipakai export Data Customer & Data Supplier.
+     *
+     *   $judul   : judul di baris 1 (mis. 'Data Customer')
+     *   $info    : array baris keterangan di bawah judul (filter, tanggal unduh)
+     *   $kolom   : array judul kolom
+     *   $baris   : array baris data (tiap baris array sel, urut sesuai $kolom)
+     *   $lebar   : array lebar kolom
+     *   $nama    : nama file tanpa ekstensi
+     */
+    protected function kirim_daftar_excel($judul, $info, $kolom, $baris, $lebar, $nama)
+    {
+        $this->load->library('xlsx_writer');
+        $nama = preg_replace('/[^A-Za-z0-9._-]+/', '_', $nama);
+
+        if (!Xlsx_writer::tersedia()) {
+            while (ob_get_level() > 0) { ob_end_clean(); }
+            header('Content-Type: text/csv; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="' . $nama . '.csv"');
+            header('Cache-Control: max-age=0, no-cache, no-store, must-revalidate');
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");   // BOM: huruf non-latin tampil benar di Excel
+            // nilai diawali = + - @ diberi ' supaya tidak dibaca sebagai rumus
+            $aman = function ($v) {
+                return (is_string($v) && $v !== '' && strpos('=+-@', $v[0]) !== false) ? "'" . $v : $v;
+            };
+            fputcsv($out, $kolom, ';');
+            foreach ($baris as $r) {
+                fputcsv($out, array_map($aman, $r), ';');
+            }
+            fclose($out);
+            exit;
+        }
+
+        $rows = array(array(array('v' => $judul, 's' => 'judul')));
+        foreach ($info as $teks) {
+            $rows[] = array(array('v' => $teks, 's' => 'muted'));
+        }
+        $rows[] = array();
+        $rows[] = array_map(function ($h) { return array('v' => $h, 's' => 'header'); }, $kolom);
+        $baris_header = count($rows);
+        foreach ($baris as $r) {
+            $rows[] = $r;
+        }
+        $kol_akhir = chr(64 + count($kolom));   // maksimal 26 kolom, cukup untuk daftar master
+        $this->xlsx_writer->add_sheet($judul, $rows, array(
+            'widths'     => $lebar,
+            'freeze'     => $baris_header,
+            'autofilter' => 'A' . $baris_header . ':' . $kol_akhir . ($baris_header + max(1, count($baris))),
+        ));
+        $this->xlsx_writer->download($nama . '.xlsx');
     }
 }

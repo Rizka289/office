@@ -47,6 +47,15 @@ function translate_fallback_id($key)
     return isset($id_cache[$key]) && $id_cache[$key] !== '' ? $id_cache[$key] : null;
 }
 
+// translate() dengan teks cadangan: kalau key belum ada di tabel `interfaces`,
+// yang tampil $default (bukan key-nya). Dipakai fitur baru (mis. Komisi Sales)
+// supaya tetap rapi walaupun data terjemahan belum diimpor.
+function translate_or($key, $default)
+{
+    $t = translate($key);
+    return ($t === $key || $t === '') ? $default : $t;
+}
+
 // Escape teks supaya aman ditaruh di dalam string JavaScript ('...' atau "...")
 // maupun di atribut HTML seperti onclick="...". Tanda kutip, <, >, & diubah ke \uXXXX.
 function js_esc($text)

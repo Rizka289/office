@@ -3,10 +3,27 @@
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <h6 class="fw-bold m-0"></h6>
         <!-- Trigger Modal Tambah Supplier -->
-        <button type="button" class="btn btn-sm btn-brand" data-bs-toggle="modal" data-bs-target="#modalTambahSup">
-            <i class="bi bi-plus-lg"></i> <?= translate('add') ?>
-        </button>
+        <div class="d-flex gap-2">
+            <!-- Export Excel: ikut pencarian yang sedang aktif -->
+            <a href="<?= site_url('supplier/export_excel') ?>" id="btnExportSupplier" class="btn btn-sm btn-outline-success">
+                <i class="bi bi-file-earmark-excel"></i> <?= translate_or('exp_export_excel', 'Export Excel') ?>
+            </a>
+            <button type="button" class="btn btn-sm btn-brand" data-bs-toggle="modal" data-bs-target="#modalTambahSup">
+                <i class="bi bi-plus-lg"></i> <?= translate('add') ?>
+            </button>
+        </div>
     </div>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        var btn = document.getElementById('btnExportSupplier');
+        if (!btn) { return; }
+        btn.addEventListener('click', function () {
+            var s = document.getElementById('searchSupplier');
+            var v = s ? s.value.trim() : '';
+            btn.href = '<?= site_url('supplier/export_excel') ?>' + (v !== '' ? '?search=' + encodeURIComponent(v) : '');
+        });
+    });
+    </script>
 
     <!-- ================= SEARCH BOX ================= -->
     <div class="row mb-3">

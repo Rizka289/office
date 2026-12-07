@@ -9,7 +9,7 @@ defined('BASEPATH') or exit('No direct script access allowed');
  */
 class Customer extends MY_Controller
 {
-    private $role_boleh = ['super_admin', 'sales'];
+    private $role_boleh = ['super_admin', 'sales','staff_purchasing'];
 
     public function __construct()
     {

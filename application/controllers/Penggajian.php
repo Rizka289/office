@@ -5,6 +5,7 @@
  *   super_admin, hrd   : atur data gaji karyawan, buat / ubah / finalkan penggajian, cetak slip.
  *   atasan, finance    : hanya melihat & mencetak.
  * Sales mendapat tambahan komisi dari menu Komisi Sales (lihat Penggajian_model).
+ * Absensi fingerprint (import file dari flash disk) -> lembur & potongan absensi (lihat Absensi_fp_model).
  */
 class Penggajian extends MY_Controller
 {
@@ -190,6 +191,7 @@ class Penggajian extends MY_Controller
         $this->_wajib_ubah();
         list($ok, $pesan) = $this->Penggajian_model->tambah_karyawan(array(
             'id_user'     => (int) $this->input->post('id_user'),
+            'pin_fp'      => $this->_pin($this->input->post('pin_fp')),
             'nama'        => preg_replace('/\s+/u', ' ', $this->_teks('nama', 150)),
             'jabatan'     => $this->_teks('jabatan', 100),
             'no_hp'       => $this->_teks('no_hp', 30),
@@ -214,6 +216,9 @@ class Penggajian extends MY_Controller
         $gaji      = (array) $this->input->post('gaji_pokok');
         $tunjangan = (array) $this->input->post('tunjangan');
         $potongan  = (array) $this->input->post('potongan');
+        $pin_fp    = (array) $this->input->post('pin_fp');
+        $mode_lbr  = (array) $this->input->post('libur_mode');
+        $libur     = (array) $this->input->post('libur');
         $ambil = function ($arr, $id, $max) {
             return mb_substr(trim((string) (isset($arr[$id]) ? $arr[$id] : '')), 0, $max);
         };
@@ -228,11 +233,144 @@ class Penggajian extends MY_Controller
                 'gaji_pokok'  => $this->_angka($v),
                 'tunjangan'   => $this->_angka(isset($tunjangan[$id]) ? $tunjangan[$id] : 0),
                 'potongan'    => $this->_angka(isset($potongan[$id]) ? $potongan[$id] : 0),
+                'pin_fp'      => $this->_pin(isset($pin_fp[$id]) ? $pin_fp[$id] : ''),
+                // "umum" -> NULL (ikut aturan umum); "khusus" -> hari yang dicentang ('' = tidak pernah libur)
+                'hari_libur'  => (isset($mode_lbr[$id]) && $mode_lbr[$id] === 'khusus')
+                    ? implode(',', array_intersect(array('0', '1', '2', '3', '4', '5', '6'), (array) (isset($libur[$id]) ? $libur[$id] : array())))
+                    : null,
             );
         }
         $n = $this->Penggajian_model->simpan_karyawan_massal($rows);
         $this->session->set_flashdata('success', translate_or('pgj_data_gaji_disimpan', 'Data karyawan disimpan.') . " ({$n})");
         redirect('penggajian/karyawan');
+    }
+
+    // PIN finger: hanya angka, tanpa nol di depan ("0012" = "12", sama seperti saat import)
+    private function _pin($v)
+    {
+        $v = preg_replace('/[^\d]/', '', (string) $v);
+        if ($v === '') {
+            return '';
+        }
+        $v = ltrim($v, '0');
+        return $v === '' ? '0' : substr($v, 0, 20);
+    }
+
+    private function _periode_get()
+    {
+        $p = (string) $this->input->get('periode');
+        return preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $p) ? $p : null;
+    }
+
+    // ---------- Absensi fingerprint ----------
+    public function absensi()
+    {
+        $this->requireRole($this->role_ubah);
+        $fp      = $this->Absensi_fp_model;
+        $bulan   = $fp->daftar_bulan();
+        $periode = $this->_periode_get() ?: ($bulan ? $bulan[0]->periode : date('Y-m'));
+
+        $karyawan = $this->Penggajian_model->get_karyawan();
+        $rk       = $fp->rekap($periode);
+        $baris    = array();
+        foreach ($karyawan as $k) {
+            if ((string) $k->pin_fp === '' || (int) $k->ikut_gaji !== 1) {
+                continue;
+            }
+            $a = $this->Penggajian_model->angka_absensi($k, $periode);
+            $a['scan_1x'] = isset($rk['per_pin'][$k->pin_fp]) ? $rk['per_pin'][$k->pin_fp]['scan_1x'] : 0;
+            $baris[] = array('k' => $k, 'a' => $a);
+        }
+
+        // rincian harian 1 karyawan
+        $pin_detail = preg_replace('/[^\d]/', '', (string) $this->input->get('pin'));
+        $harian = array();
+        if ($pin_detail !== '') {
+            foreach ($fp->harian($periode, $pin_detail) as $h) {
+                list($h->telat, $h->lembur, $h->hanya_pulang) = $fp->hitung_hari($h, $fp->aturan());
+                $harian[] = $h;
+            }
+        }
+
+        $data['title']        = translate_or('pgj_fp_absensi', 'Absensi Fingerprint');
+        $data['page_title']   = $data['title'];
+        $data['active_menu']  = 'penggajian';
+        $data['periode']      = $periode;
+        $data['bulan']        = $bulan;
+        $data['aturan']       = $fp->aturan();
+        $data['ada_data']     = $rk !== null;
+        $data['data_sampai']  = $rk ? $rk['sampai'] : null;
+        $data['hari_kerja']   = $fp->hari_kerja($periode, null, $data['data_sampai']);
+        $data['baris']        = $baris;
+        $data['karyawan']     = $karyawan;
+        $data['pin_belum']    = $fp->pin_belum_dikaitkan($periode);
+        $data['pin_detail']   = $pin_detail;
+        $data['harian']       = $harian;
+        $data['excel_ok']     = class_exists('\PhpOffice\PhpSpreadsheet\IOFactory');
+        $this->_tampil('penggajian/absensi', $data);
+    }
+
+    public function import_absensi()
+    {
+        $this->_wajib_ubah();
+        $f = isset($_FILES['file']) ? $_FILES['file'] : null;
+        if (!$f || $f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
+            $this->session->set_flashdata('error', translate_or('pgj_fp_pilih_file', 'Pilih file absensi dari flash disk dulu.'));
+            redirect('penggajian/absensi');
+            return;
+        }
+        $ext = strtolower(pathinfo($f['name'], PATHINFO_EXTENSION));
+        if (!in_array($ext, array('dat', 'txt', 'csv', 'xls', 'xlsx'), true) || $f['size'] > 20 * 1024 * 1024) {
+            $this->session->set_flashdata('error', translate_or('pgj_fp_format', 'File harus .dat, .txt, .csv, .xls atau .xlsx (maks. 20 MB).'));
+            redirect('penggajian/absensi');
+            return;
+        }
+        list($ok, $pesan, $periode) = $this->Absensi_fp_model->import($f['tmp_name'], $f['name']);
+        $this->session->set_flashdata($ok ? 'success' : 'error', $pesan);
+        redirect('penggajian/absensi' . ($periode ? '?periode=' . $periode : ''));
+    }
+
+    public function simpan_aturan_absensi()
+    {
+        $this->_wajib_ubah();
+        $jam = function ($v, $def) {
+            return preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string) $v) ? $v . ':00' : $def;
+        };
+        $libur = array_intersect((array) $this->input->post('hari_libur'), array('0', '1', '2', '3', '4', '5', '6'));
+        $this->Absensi_fp_model->simpan_aturan(array(
+            'jam_masuk'              => $jam($this->input->post('jam_masuk'), '08:00:00'),
+            'jam_pulang'             => $jam($this->input->post('jam_pulang'), '16:00:00'),
+            'toleransi_menit'        => max(0, (int) $this->input->post('toleransi_menit')),
+            'potongan_per_menit'     => $this->_angka($this->input->post('potongan_per_menit')),
+            'potongan_per_hari_alpa' => $this->_angka($this->input->post('potongan_per_hari_alpa')),
+            'lembur_per_jam'         => $this->_angka($this->input->post('lembur_per_jam')),
+            'hari_libur'             => implode(',', $libur),
+        ));
+        $this->session->set_flashdata('success', translate_or('pgj_fp_aturan_disimpan', 'Aturan absensi disimpan. Tekan "Hitung ulang" di penggajian draft supaya angkanya ikut berubah.'));
+        redirect('penggajian/absensi?periode=' . (string) $this->input->post('periode'));
+    }
+
+    public function kaitkan_pin()
+    {
+        $this->_wajib_ubah();
+        $map = array();
+        foreach ((array) $this->input->post('karyawan_pin') as $pin => $id) {
+            $map[$this->_pin($pin)] = (int) $id;
+        }
+        $n = $this->Absensi_fp_model->kaitkan_pin($map);
+        $this->session->set_flashdata('success', translate_or('pgj_fp_pin_dikaitkan', 'PIN finger dikaitkan ke karyawan:') . " {$n}");
+        redirect('penggajian/absensi?periode=' . (string) $this->input->post('periode'));
+    }
+
+    public function hapus_absensi()
+    {
+        $this->_wajib_ubah();
+        $p = (string) $this->input->post('periode');
+        if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $p)) {
+            $n = $this->Absensi_fp_model->hapus_periode($p);
+            $this->session->set_flashdata('success', translate_or('pgj_fp_dihapus', 'Data scan dihapus:') . " {$n}");
+        }
+        redirect('penggajian/absensi');
     }
 
     public function hapus_karyawan($id = 0)

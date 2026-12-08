@@ -18,7 +18,13 @@ $edit    = $draft && $boleh_ubah;
 $dari    = $p->periode . '-01';
 $sampai  = date('Y-m-t', strtotime($dari));
 
-$tot = array('gaji_pokok' => 0, 'tunjangan' => 0, 'komisi' => 0, 'bonus' => 0, 'potongan' => 0, 'total' => 0, 'penjualan' => 0);
+$tot = array('gaji_pokok' => 0, 'tunjangan' => 0, 'komisi' => 0, 'upah_lembur' => 0, 'potongan_absen' => 0, 'bonus' => 0, 'potongan' => 0, 'total' => 0, 'penjualan' => 0);
+$pakai_fp = false;
+foreach ($detail as $d) {
+    if ((int) $d->hadir > 0 || (float) $d->upah_lembur != 0 || (float) $d->potongan_absen != 0) {
+        $pakai_fp = true;
+    }
+}
 foreach ($detail as $d) {
     foreach ($tot as $k => $v) {
         $tot[$k] += (float) $d->$k;
@@ -63,6 +69,16 @@ foreach ($detail as $d) {
     </div>
   <?php endif; ?>
 
+  <?php if ($draft && !$pakai_fp && $boleh_ubah): ?>
+    <div class="alert alert-light border py-2 small">
+      <i class="bi bi-fingerprint me-1"></i><?= translate_or('pgj_fp_ket_detail', 'Absensi finger belum ikut di penggajian ini.') ?>
+      <a href="<?= site_url('penggajian/absensi?periode=' . $p->periode); ?>"><?= translate_or('pgj_fp_import_dulu', 'Import data finger bulan ini') ?></a>,
+      <?= translate_or('pgj_fp_lalu_hitung', 'lalu tekan "Hitung ulang".') ?>
+    </div>
+  <?php elseif ($pakai_fp): ?>
+    <div class="mb-2 small"><a href="<?= site_url('penggajian/absensi?periode=' . $p->periode); ?>"><i class="bi bi-fingerprint me-1"></i><?= translate_or('pgj_fp_lihat_absensi', 'Lihat absensi finger bulan ini') ?></a></div>
+  <?php endif; ?>
+
   <!-- Ringkasan -->
   <div class="row g-3 mb-3">
     <div class="col-6 col-lg-3"><div class="kpi-card"><div class="kpi-icon bg-a"><i class="bi bi-people"></i></div>
@@ -85,6 +101,7 @@ foreach ($detail as $d) {
           <th class="text-end"><?= translate_or('pgj_gaji_pokok', 'Gaji pokok') ?></th>
           <th class="text-end"><?= translate_or('pgj_tunjangan', 'Tunjangan') ?></th>
           <th class="text-end"><?= translate_or('pgj_komisi', 'Komisi') ?></th>
+          <th class="text-end"><?= translate_or('pgj_fp_absensi_kolom', 'Absensi finger') ?></th>
           <th class="text-end"><?= translate_or('pgj_bonus', 'Bonus') ?></th>
           <th class="text-end"><?= translate_or('pgj_potongan', 'Potongan') ?></th>
           <th><?= translate_or('pgj_catatan', 'Catatan') ?></th>
@@ -93,9 +110,9 @@ foreach ($detail as $d) {
         </tr></thead>
         <tbody>
           <?php if (!$detail): ?>
-            <tr class="empty"><td colspan="9"><?= translate_or('pgj_belum_ada_karyawan', 'Belum ada karyawan yang ikut digaji. Tambahkan dulu di menu Data Karyawan.') ?></td></tr>
+            <tr class="empty"><td colspan="10"><?= translate_or('pgj_belum_ada_karyawan', 'Belum ada karyawan yang ikut digaji. Tambahkan dulu di menu Data Karyawan.') ?></td></tr>
           <?php else: foreach ($detail as $d): $id = (int) $d->id; ?>
-            <tr class="pgj-baris" data-tetap="<?= (float) $d->gaji_pokok + (float) $d->tunjangan + (float) $d->komisi; ?>">
+            <tr class="pgj-baris" data-tetap="<?= (float) $d->gaji_pokok + (float) $d->tunjangan + (float) $d->komisi + (float) $d->upah_lembur - (float) $d->potongan_absen; ?>">
               <td>
                 <div class="fw-semibold"><?= html_escape($d->nama); ?></div>
                 <span class="text-muted small"><?= html_escape($d->jabatan ?: (isset($nama_role[(string) $d->role]) ? $nama_role[(string) $d->role] : translate_or('pgj_karyawan_1', 'Karyawan'))); ?></span>
@@ -110,6 +127,35 @@ foreach ($detail as $d) {
                   </a>
                   <div class="text-muted" style="font-size:.72rem"><?= $pct($d->persen_komisi); ?> × <?= $angka($d->penjualan); ?></div>
                 <?php else: ?>
+                  <span class="text-muted">-</span>
+                <?php endif; ?>
+              </td>
+              <?php
+                // tarif harian: gaji pokok / hari kerja sebulan (libur karyawan), per jam = per hari / jam kerja
+                $kar      = !empty($d->id_karyawan) ? $this->Penggajian_model->get_karyawan_by_id((int) $d->id_karyawan) : null;
+                $hk       = $this->Penggajian_model->hari_kerja_penuh($p->periode, $kar ? $kar->hari_libur : null);
+                $per_hari = $hk > 0 ? (float) $d->gaji_pokok / $hk : 0;
+                $aturan_a = $this->Absensi_fp_model->aturan();
+                $jam_krj  = (strtotime((string) $aturan_a->jam_pulang) - strtotime((string) $aturan_a->jam_masuk)) / 3600;
+                $per_jam  = ($per_hari > 0 && $jam_krj > 0) ? $per_hari / $jam_krj : 0;
+              ?>
+              <td class="text-end">
+                <?php if ($per_hari > 0): ?>
+                  <div class="text-muted" style="font-size:.72rem;white-space:nowrap">
+                    <?= $rp($per_hari); ?> / <?= translate_or('pgj_hari', 'hari') ?> × <?= (int) $hk; ?> <?= translate_or('pgj_fp_hari', 'hari') ?>
+                    <?php if ($per_jam > 0): ?><br><?= $rp($per_jam); ?> / <?= translate_or('pgj_fp_jam', 'jam') ?><?php endif; ?>
+                  </div>
+                <?php endif; ?>
+                <?php if ((int) $d->hadir > 0 || (int) $d->alpa > 0): ?>
+                  <?php if ((float) $d->upah_lembur > 0): ?><div class="text-success fw-semibold">+ <?= $angka($d->upah_lembur); ?></div><?php endif; ?>
+                  <?php if ((float) $d->potongan_absen > 0): ?><div class="text-danger fw-semibold">- <?= $angka($d->potongan_absen); ?></div><?php endif; ?>
+                  <div class="text-muted" style="font-size:.72rem;white-space:nowrap">
+                    <?= (int) $d->hadir; ?> <?= translate_or('pgj_fp_hadir_kecil', 'hadir') ?><?= (int) $d->alpa ? ', ' . (int) $d->alpa . ' ' . translate_or('pgj_fp_alpa_kecil', 'alpa') : ''; ?>
+                    <?= (int) $d->telat_menit ? '<br>' . translate_or('pgj_fp_telat_kecil', 'telat') . ' ' . (int) $d->telat_menit . ' ' . translate_or('pgj_fp_mnt', 'mnt') : ''; ?>
+                    <?= (isset($d->pulang_cepat_menit) ? (int) $d->pulang_cepat_menit : 0) ? '<br>' . translate_or('pgj_fp_pulcep_kecil', 'pulang cepat') . ' ' . (isset($d->pulang_cepat_menit) ? (int) $d->pulang_cepat_menit : 0) . ' ' . translate_or('pgj_fp_mnt', 'mnt') : ''; ?>
+                    <?= (int) $d->lembur_jam ? '<br>' . translate_or('pgj_fp_lembur_kecil', 'lembur') . ' ' . (int) $d->lembur_jam . ' ' . translate_or('pgj_fp_jam', 'jam') : ''; ?>
+                  </div>
+                <?php elseif ($per_hari <= 0): ?>
                   <span class="text-muted">-</span>
                 <?php endif; ?>
               </td>
@@ -135,6 +181,7 @@ foreach ($detail as $d) {
             <td class="text-end"><?= $angka($tot['gaji_pokok']); ?></td>
             <td class="text-end"><?= $angka($tot['tunjangan']); ?></td>
             <td class="text-end text-success"><?= $angka($tot['komisi']); ?></td>
+            <td class="text-end small"><span class="text-success">+ <?= $angka($tot['upah_lembur']); ?></span><br><span class="text-danger">- <?= $angka($tot['potongan_absen']); ?></span></td>
             <td class="text-end"><?= $angka($tot['bonus']); ?></td>
             <td class="text-end text-danger"><?= $angka($tot['potongan']); ?></td>
             <td></td>

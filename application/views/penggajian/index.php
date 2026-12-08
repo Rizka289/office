@@ -18,11 +18,14 @@ $usul = date('Y-m'); // bulan yang diusulkan di form
           </div>
           <button type="submit" class="btn btn-success"><i class="bi bi-plus-lg me-1"></i><?= translate_or('pgj_buat', 'Buat penggajian') ?></button>
         <?= form_close(); ?>
-        <a href="<?= site_url('penggajian/karyawan'); ?>" class="btn btn-outline-secondary"><i class="bi bi-person-gear me-1"></i><?= translate_or('pgj_data_karyawan', 'Data Karyawan & Gaji') ?></a>
+        <div class="d-flex gap-2 flex-wrap">
+          <a href="<?= site_url('penggajian/absensi'); ?>" class="btn btn-outline-secondary"><i class="bi bi-fingerprint me-1"></i><?= translate_or('pgj_fp_absensi', 'Absensi Fingerprint') ?></a>
+          <a href="<?= site_url('penggajian/karyawan'); ?>" class="btn btn-outline-secondary"><i class="bi bi-person-gear me-1"></i><?= translate_or('pgj_data_karyawan', 'Data Karyawan & Gaji') ?></a>
+        </div>
       </div>
       <div class="text-muted small mt-2">
         <i class="bi bi-info-circle me-1"></i>
-        <?= translate_or('pgj_ket_buat', 'Semua karyawan yang dicentang "Digaji" di Data Karyawan ikut, termasuk yang tidak punya akun (tukang kebun, OB, dll). Sales mendapat tambahan komisi penjualan bulan tersebut.') ?>
+        <?= translate_or('pgj_ket_buat', 'Semua karyawan yang dicentang "Digaji" di Data Karyawan ikut, termasuk yang tidak punya akun (tukang kebun, OB, dll). Sales mendapat tambahan komisi penjualan bulan tersebut. Import absensi finger dulu supaya lembur & potongan absensi ikut dihitung.') ?>
       </div>
     </div>
   <?php endif; ?>
@@ -35,7 +38,7 @@ $usul = date('Y-m'); // bulan yang diusulkan di form
           <th class="text-center"><?= translate_or('pgj_karyawan', 'Karyawan') ?></th>
           <th class="text-end"><?= translate_or('pgj_gaji_tunjangan', 'Gaji + tunjangan') ?></th>
           <th class="text-end"><?= translate_or('pgj_komisi_sales', 'Komisi sales') ?></th>
-          <th class="text-end"><?= translate_or('pgj_bonus', 'Bonus') ?></th>
+          <th class="text-end"><?= translate_or('pgj_bonus_lembur', 'Bonus + lembur') ?></th>
           <th class="text-end"><?= translate_or('pgj_potongan', 'Potongan') ?></th>
           <th class="text-end"><?= translate_or('pgj_total_dibayar', 'Total dibayar') ?></th>
           <th class="text-center"><?= translate('status') ?></th>

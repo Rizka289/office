@@ -12,7 +12,8 @@ $rp = function ($n) {
 $pct = function ($n) {
     return rtrim(rtrim(number_format((float) $n, 2, ',', '.'), '0'), ',') . '%';
 };
-$pendapatan = (float) $d->gaji_pokok + (float) $d->tunjangan + (float) $d->komisi + (float) $d->bonus;
+$pendapatan = (float) $d->gaji_pokok + (float) $d->tunjangan + (float) $d->komisi + (float) $d->bonus + (float) $d->upah_lembur;
+$fp = (int) $d->hadir > 0 || (int) $d->alpa > 0;
 ?><!DOCTYPE html>
 <html lang="id">
 <head>
@@ -66,6 +67,9 @@ $pendapatan = (float) $d->gaji_pokok + (float) $d->tunjangan + (float) $d->komis
     <table class="info">
       <tr><td><?= translate_or('pgj_nama', 'Nama') ?></td><td>: <b><?= html_escape($d->nama); ?></b></td></tr>
       <tr><td><?= translate_or('pgj_jabatan', 'Jabatan') ?></td><td>: <?= html_escape($d->jabatan ?: ($d->role ? ucwords(str_replace('_', ' ', (string) $d->role)) : '-')); ?></td></tr>
+      <?php if ($fp): ?>
+        <tr><td><?= translate_or('pgj_fp_kehadiran', 'Kehadiran') ?></td><td>: <?= (int) $d->hadir; ?> <?= translate_or('pgj_fp_hari', 'hari') ?><?= (int) $d->alpa ? ', ' . translate_or('pgj_fp_alpa_kecil', 'alpa') . ' ' . (int) $d->alpa . ' ' . translate_or('pgj_fp_hari', 'hari') : ''; ?><?= (int) $d->telat_menit ? ', ' . translate_or('pgj_fp_telat_kecil', 'telat') . ' ' . (int) $d->telat_menit . ' ' . translate_or('pgj_fp_menit', 'menit') : ''; ?></td></tr>
+      <?php endif; ?>
       <tr><td><?= translate_or('pgj_dibayar_ke', 'Dibayar ke') ?></td><td>: <?= html_escape(!empty($d->no_rekening) ? $d->no_rekening : translate_or('pgj_tunai_kapital', 'Tunai')); ?></td></tr>
     </table>
 
@@ -78,6 +82,9 @@ $pendapatan = (float) $d->gaji_pokok + (float) $d->tunjangan + (float) $d->komis
           <div class="ket"><?= $pct($d->persen_komisi); ?> × <?= translate_or('pgj_penjualan', 'penjualan') ?> <?= $rp($d->penjualan); ?></div></td>
           <td class="n"><?= $rp($d->komisi); ?></td></tr>
       <?php endif; ?>
+      <?php if ((float) $d->upah_lembur > 0): ?>
+        <tr><td><?= translate_or('pgj_fp_lembur', 'Lembur') ?><div class="ket"><?= (int) $d->lembur_jam; ?> <?= translate_or('pgj_fp_jam', 'jam') ?></div></td><td class="n"><?= $rp($d->upah_lembur); ?></td></tr>
+      <?php endif; ?>
       <?php if ((float) $d->bonus > 0): ?>
         <tr><td><?= translate_or('pgj_bonus', 'Bonus') ?></td><td class="n"><?= $rp($d->bonus); ?></td></tr>
       <?php endif; ?>
@@ -86,6 +93,17 @@ $pendapatan = (float) $d->gaji_pokok + (float) $d->tunjangan + (float) $d->komis
       <tr><th colspan="2"><?= translate_or('pgj_potongan', 'Potongan') ?></th></tr>
       <tr><td><?= translate_or('pgj_potongan', 'Potongan') ?><?php if ($d->catatan): ?><div class="ket"><?= html_escape($d->catatan); ?></div><?php endif; ?></td>
         <td class="n"><?= (float) $d->potongan > 0 ? '- ' . $rp($d->potongan) : $rp(0); ?></td></tr>
+      <?php if ((float) $d->potongan_absen > 0): ?>
+        <tr><td><?= translate_or('pgj_fp_pot_absen', 'Potongan absensi') ?>
+          <div class="ket"><?php
+            $kt = array();
+            if ((int) $d->telat_menit) { $kt[] = translate_or('pgj_fp_telat_kecil', 'telat') . ' ' . (int) $d->telat_menit . ' ' . translate_or('pgj_fp_menit', 'menit'); }
+            if ((isset($d->pulang_cepat_menit) ? (int) $d->pulang_cepat_menit : 0)) { $kt[] = translate_or('pgj_fp_pulcep_kecil', 'pulang cepat') . ' ' . (isset($d->pulang_cepat_menit) ? (int) $d->pulang_cepat_menit : 0) . ' ' . translate_or('pgj_fp_menit', 'menit'); }
+            if ((int) $d->alpa) { $kt[] = translate_or('pgj_fp_alpa_kecil', 'alpa') . ' ' . (int) $d->alpa . ' ' . translate_or('pgj_fp_hari', 'hari'); }
+            echo html_escape(implode(', ', $kt));
+          ?></div></td>
+          <td class="n">- <?= $rp($d->potongan_absen); ?></td></tr>
+      <?php endif; ?>
 
       <tr class="total"><td><?= translate_or('pgj_gaji_diterima', 'Gaji diterima') ?></td><td class="n"><?= $rp($d->total); ?></td></tr>
     </table>

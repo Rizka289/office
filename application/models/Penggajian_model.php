@@ -9,7 +9,9 @@
  * penggajian        : 1 baris per bulan (periode 'YYYY-MM'), status draft / final
  * penggajian_detail : rincian per karyawan pada bulan itu (id_karyawan)
  *
- * Total diterima = gaji pokok + tunjangan + KOMISI + bonus - potongan
+ * Total diterima = gaji pokok + tunjangan + KOMISI + bonus + LEMBUR - potongan - POTONGAN ABSENSI
+ *   LEMBUR & POTONGAN ABSENSI dari data mesin fingerprint (Absensi_fp_model), hanya untuk
+ *   karyawan yang PIN finger-nya diisi dan kalau bulan itu sudah ada data finger yang diimport.
  *   KOMISI hanya untuk karyawan yang akunnya ber-role sales, diambil dari Komisi_model
  *   (menu Komisi Sales) untuk bulan yang sama.
  *
@@ -25,6 +27,7 @@ class Penggajian_model extends CI_Model
         parent::__construct();
         $this->load->database();
         $this->_siapkan_tabel();
+        $this->load->model('Absensi_fp_model');
     }
 
     private function _siapkan_tabel()
@@ -112,6 +115,20 @@ class Penggajian_model extends CI_Model
             $this->_sql("ALTER TABLE penggajian_detail DROP INDEX `uk_penggajian_user`,
                 ADD UNIQUE KEY `uk_penggajian_karyawan` (`id_penggajian`, `id_karyawan`)");
         }
+        // kolom absensi fingerprint
+        if (!$this->db->field_exists('upah_lembur', 'penggajian_detail')) {
+            $this->_sql("ALTER TABLE penggajian_detail
+                ADD COLUMN `hadir` INT NOT NULL DEFAULT 0 AFTER `komisi`,
+                ADD COLUMN `alpa` INT NOT NULL DEFAULT 0 AFTER `hadir`,
+                ADD COLUMN `telat_menit` INT NOT NULL DEFAULT 0 AFTER `alpa`,
+                ADD COLUMN `lembur_jam` INT NOT NULL DEFAULT 0 AFTER `telat_menit`,
+                ADD COLUMN `upah_lembur` DECIMAL(18,2) NOT NULL DEFAULT 0 AFTER `lembur_jam`,
+                ADD COLUMN `potongan_absen` DECIMAL(18,2) NOT NULL DEFAULT 0 AFTER `upah_lembur`");
+        }
+        // menit pulang sebelum jam pulang (setengah hari dll)
+        if (!$this->db->field_exists('pulang_cepat_menit', 'penggajian_detail')) {
+            $this->_sql("ALTER TABLE penggajian_detail ADD COLUMN `pulang_cepat_menit` INT NOT NULL DEFAULT 0 AFTER `telat_menit`");
+        }
         $this->db->db_debug = $debug;
     }
 
@@ -174,8 +191,13 @@ class Penggajian_model extends CI_Model
         if ($d['nama'] === '') {
             return array(false, translate_or('pgj_nama_wajib', 'Nama karyawan wajib diisi.'));
         }
+        $pin_fp = isset($d['pin_fp']) ? $d['pin_fp'] : '';
+        if ($pin_fp !== '' && $this->Absensi_fp_model->pin_dipakai($pin_fp)) {
+            return array(false, translate_or('pgj_fp_pin_dipakai', 'PIN finger sudah dipakai karyawan lain:') . ' ' . $pin_fp);
+        }
         $ok = $this->db->insert('hrd_karyawan', array(
             'id_user'     => $id_user > 0 ? $id_user : null,
+            'pin_fp'      => $pin_fp !== '' ? $pin_fp : null,
             'nama'        => $d['nama'],
             'jabatan'     => $d['jabatan'],
             'no_hp'       => $d['no_hp'],
@@ -207,6 +229,17 @@ class Penggajian_model extends CI_Model
             if ($r['nama'] !== '') {
                 $data['nama'] = $r['nama'];
             }
+            // PIN finger: kosong = tidak pakai finger; PIN yang sudah dipakai karyawan lain diabaikan
+            if (array_key_exists('hari_libur', $r)) {
+                $data['hari_libur'] = $r['hari_libur']; // null = ikut aturan umum
+            }
+            if (array_key_exists('pin_fp', $r)) {
+                if ($r['pin_fp'] === '') {
+                    $data['pin_fp'] = null;
+                } elseif (!$this->Absensi_fp_model->pin_dipakai($r['pin_fp'], (int) $id)) {
+                    $data['pin_fp'] = $r['pin_fp'];
+                }
+            }
             $this->db->where('id', (int) $id)->update('hrd_karyawan', $data);
             $n++;
         }
@@ -231,7 +264,7 @@ class Penggajian_model extends CI_Model
     // Karyawan yang ikut digaji
     private function _karyawan_aktif()
     {
-        return $this->db->select('k.id, k.id_user, COALESCE(u.nama, k.nama) AS nama, u.role, k.jabatan, k.no_rekening,
+        return $this->db->select('k.id, k.id_user, k.pin_fp, k.hari_libur, COALESCE(u.nama, k.nama) AS nama, u.role, k.jabatan, k.no_rekening,
                 k.gaji_pokok, k.tunjangan, k.potongan', false)
             ->from('hrd_karyawan k')
             ->join('users u', 'u.id = k.id_user', 'left')
@@ -247,8 +280,8 @@ class Penggajian_model extends CI_Model
         return $this->db->select('p.*, COUNT(d.id) AS jml_karyawan,
                 COALESCE(SUM(d.gaji_pokok + d.tunjangan), 0) AS total_gaji,
                 COALESCE(SUM(d.komisi), 0) AS total_komisi,
-                COALESCE(SUM(d.bonus), 0) AS total_bonus,
-                COALESCE(SUM(d.potongan), 0) AS total_potongan,
+                COALESCE(SUM(d.bonus + d.upah_lembur), 0) AS total_bonus,
+                COALESCE(SUM(d.potongan + d.potongan_absen), 0) AS total_potongan,
                 COALESCE(SUM(d.total), 0) AS total_bayar', false)
             ->from('penggajian p')
             ->join('penggajian_detail d', 'd.id_penggajian = p.id', 'left')
@@ -292,9 +325,111 @@ class Penggajian_model extends CI_Model
         );
     }
 
+    // ================= ABSENSI PROPORSIONAL GAJI =================
+    // Potongan alpa / telat & upah lembur dihitung dari gaji MASING-MASING karyawan:
+    //   upah per hari  = gaji dasar / jumlah hari kerja bulan itu (aktual, sesuai hari libur karyawan)
+    //   upah per jam   = upah per hari / jam kerja per hari (jam pulang - jam masuk di Aturan jam kerja)
+    //   upah per menit = upah per jam / 60
+    //   potongan absen = alpa x upah per hari + (menit telat + menit pulang cepat) x upah per menit
+    //   upah lembur    = jam lembur x upah per jam x LEMBUR_PENGALI
+    // Kalau gaji dasar 0 / jam kerja tidak valid, dipakai angka tarif tetap dari Aturan jam kerja (cara lama).
+    const MODE_PROPORSIONAL        = true;  // false = kembali ke tarif tetap yang sama untuk semua karyawan
+    const DASAR_TERMASUK_TUNJANGAN = false; // true = dasar hitung gaji pokok + tunjangan
+    const LEMBUR_PENGALI           = 1;     // mis. 1.5 kalau lembur dibayar 1,5x upah per jam
+
+    // Jumlah hari kerja SEBULAN PENUH (bukan s/d data terakhir), memakai hari libur karyawan
+    // ($hari_libur null = ikut libur umum, string "0,6" = libur khusus karyawan itu)
+    public function hari_kerja_penuh($periode, $hari_libur = null)
+    {
+        $libur = $hari_libur === null
+            ? (array) $this->Absensi_fp_model->daftar_libur()
+            : array_filter(explode(',', (string) $hari_libur), 'strlen');
+        $libur = array_map('strval', $libur);
+        $n     = 0;
+        $akhir = (int) date('t', strtotime($periode . '-01'));
+        for ($i = 1; $i <= $akhir; $i++) {
+            $w = date('w', strtotime(sprintf('%s-%02d', $periode, $i)));
+            if (!in_array((string) $w, $libur, true)) {
+                $n++;
+            }
+        }
+        return $n;
+    }
+
+    // Tarif per hari / jam / menit seorang karyawan (null kalau tidak bisa dihitung)
+    public function tarif_absensi($k, $periode)
+    {
+        $dasar = (float) $k->gaji_pokok + (self::DASAR_TERMASUK_TUNJANGAN ? (float) $k->tunjangan : 0);
+        $a     = $this->Absensi_fp_model->aturan();
+        $jam   = (strtotime((string) $a->jam_pulang) - strtotime((string) $a->jam_masuk)) / 3600;
+        $hk    = $this->hari_kerja_penuh($periode, $k->hari_libur);
+        if ($dasar <= 0 || $jam <= 0 || $hk <= 0) {
+            return null;
+        }
+        $per_hari = $dasar / $hk;
+        $per_jam  = $per_hari / $jam;
+        return array('hari' => $per_hari, 'jam' => $per_jam, 'menit' => $per_jam / 60, 'hari_kerja' => $hk, 'jam_kerja' => $jam);
+    }
+
+    // Total menit karyawan pulang sebelum jam pulang (hari kerja, scan masuk & pulang lengkap).
+    // Jadi masuk tepat waktu lalu pulang jam 12 = kurang 4 jam = setengah hari upah.
+    private function _menit_pulang_cepat($k, $periode)
+    {
+        if ((string) $k->pin_fp === '') {
+            return 0;
+        }
+        $a     = $this->Absensi_fp_model->aturan();
+        $menit = function ($t) {
+            $x = explode(':', (string) $t);
+            return ((int) $x[0]) * 60 + (isset($x[1]) ? (int) $x[1] : 0);
+        };
+        $std   = $menit($a->jam_pulang);
+        $libur = $k->hari_libur === null
+            ? (array) $this->Absensi_fp_model->daftar_libur()
+            : array_filter(explode(',', (string) $k->hari_libur), 'strlen');
+        $libur = array_map('strval', $libur);
+        $total = 0;
+        foreach ($this->Absensi_fp_model->harian($periode, $k->pin_fp) as $h) {
+            if (in_array((string) date('w', strtotime($h->tanggal)), $libur, true)) {
+                continue;
+            }
+            list($telat, $lembur, $hanya_pulang) = $this->Absensi_fp_model->hitung_hari($h, $a);
+            if ((int) $h->n < 2 || $hanya_pulang) {
+                continue;
+            }
+            $kurang = $std - $menit($h->pulang);
+            if ($kurang > 0) {
+                $total += $kurang;
+            }
+        }
+        return $total;
+    }
+
+    // Angka absensi 1 karyawan (hadir, alpa, telat, lembur dari mesin) + upah lembur & potongan absensi proporsional gaji
+    public function angka_absensi($k, $periode)
+    {
+        $fp = $this->Absensi_fp_model->angka_karyawan($k->pin_fp, $periode, $k->hari_libur);
+        $fp['pulang_cepat_menit'] = 0;
+        if (!self::MODE_PROPORSIONAL) {
+            return $fp;
+        }
+        $t = $this->tarif_absensi($k, $periode);
+        if ($t === null) {
+            return $fp;
+        }
+        $fp['pulang_cepat_menit'] = ((int) $fp['hadir'] > 0) ? $this->_menit_pulang_cepat($k, $periode) : 0;
+        $fp['potongan_absen'] = round((int) $fp['alpa'] * $t['hari']
+            + ((int) $fp['telat_menit'] + (int) $fp['pulang_cepat_menit']) * $t['menit']);
+        $fp['upah_lembur']    = round((int) $fp['lembur_jam'] * $t['jam'] * self::LEMBUR_PENGALI);
+        return $fp;
+    }
+
     private function _total($r)
     {
-        return round((float) $r['gaji_pokok'] + (float) $r['tunjangan'] + (float) $r['komisi'] + (float) $r['bonus'] - (float) $r['potongan'], 2);
+        $lembur = isset($r['upah_lembur']) ? (float) $r['upah_lembur'] : 0;
+        $absen  = isset($r['potongan_absen']) ? (float) $r['potongan_absen'] : 0;
+        return round((float) $r['gaji_pokok'] + (float) $r['tunjangan'] + (float) $r['komisi'] + (float) $r['bonus'] + $lembur
+            - (float) $r['potongan'] - $absen, 2);
     }
 
     // Data gaji + komisi terbaru untuk 1 karyawan
@@ -318,7 +453,10 @@ class Penggajian_model extends CI_Model
             $r['persen_komisi']   = $km['persen'];
             $r['komisi']          = $km['komisi'];
         }
-        return $r;
+        // absensi fingerprint bulan itu (hadir, alpa, telat, lembur, upah lembur, potongan absensi)
+        $fp = $this->angka_absensi($k, $periode);
+        unset($fp['hari_kerja']);
+        return array_merge($r, $fp);
     }
 
     // Buat penggajian 1 bulan dari data karyawan + komisi sales
@@ -397,7 +535,7 @@ class Penggajian_model extends CI_Model
             return array(false, translate_or('pgj_gagal_hitung', 'Gagal menghitung ulang.'));
         }
         $this->db->trans_commit();
-        return array(true, translate_or('pgj_berhasil_hitung', 'Gaji & komisi dihitung ulang dengan data terbaru.'));
+        return array(true, translate_or('pgj_berhasil_hitung', 'Gaji, komisi & absensi finger dihitung ulang dengan data terbaru.'));
     }
 
     // Simpan bonus / potongan / catatan banyak baris sekaligus (hanya draft)
@@ -418,6 +556,8 @@ class Penggajian_model extends CI_Model
                 'gaji_pokok' => $d->gaji_pokok,
                 'tunjangan'  => $d->tunjangan,
                 'komisi'     => $d->komisi,
+                'upah_lembur'    => $d->upah_lembur,
+                'potongan_absen' => $d->potongan_absen,
                 'bonus'      => $b['bonus'],
                 'potongan'   => $b['potongan'],
             );

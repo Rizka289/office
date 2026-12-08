@@ -10,6 +10,16 @@ $angka = function ($n) {
 $rp = function ($n) {
     return 'Rp ' . number_format((float) $n, 0, ',', '.');
 };
+$singkat = array(1 => 'Sen', 2 => 'Sel', 3 => 'Rab', 4 => 'Kam', 5 => 'Jum', 6 => 'Sab', 0 => 'Min');
+$this->load->model('Absensi_fp_model');
+$libur_umum = $this->Absensi_fp_model->daftar_libur();
+$teks_umum = array();
+foreach ($singkat as $no => $nm) {
+    if (in_array((string) $no, $libur_umum, true)) {
+        $teks_umum[] = $nm;
+    }
+}
+$teks_umum = $teks_umum ? implode('+', $teks_umum) : '-';
 $jml_aktif = 0;
 $total_tetap = 0;
 foreach ($karyawan as $k) {
@@ -81,7 +91,11 @@ foreach ($karyawan as $k) {
           <label class="form-label small text-muted mb-1"><?= translate_or('pgj_no_hp', 'No. HP') ?></label>
           <input type="text" name="no_hp" class="form-control" maxlength="30">
         </div>
-        <div class="col-md-6">
+        <div class="col-md-3">
+          <label class="form-label small text-muted mb-1"><i class="bi bi-fingerprint me-1"></i><?= translate_or('pgj_fp_pin', 'PIN finger') ?></label>
+          <input type="text" inputmode="numeric" name="pin_fp" class="form-control" maxlength="20" placeholder="<?= translate_or('pgj_fp_contoh_pin', 'ID di mesin, mis. 12') ?>">
+        </div>
+        <div class="col-md-3">
           <label class="form-label small text-muted mb-1"><?= translate_or('pgj_no_rekening', 'No. rekening / bank') ?></label>
           <input type="text" name="no_rekening" class="form-control" maxlength="100" placeholder="<?= translate_or('pgj_contoh_rek', 'mis. BCA 1234567890 a.n. Slamet (kosongkan kalau tunai)') ?>">
         </div>
@@ -109,6 +123,8 @@ foreach ($karyawan as $k) {
         <thead><tr>
           <th class="text-center" style="width:5%"><?= translate_or('pgj_digaji', 'Digaji') ?></th>
           <th style="min-width:200px"><?= translate_or('pgj_nama', 'Nama') ?></th>
+          <th style="width:90px"><?= translate_or('pgj_fp_pin', 'PIN finger') ?></th>
+          <th><?= translate_or('pgj_fp_libur', 'Libur') ?></th>
           <th><?= translate_or('pgj_jabatan', 'Jabatan') ?></th>
           <th><?= translate_or('pgj_no_rekening', 'No. rekening') ?></th>
           <th class="text-end"><?= translate_or('pgj_gaji_pokok', 'Gaji pokok') ?></th>
@@ -119,7 +135,7 @@ foreach ($karyawan as $k) {
         </tr></thead>
         <tbody>
           <?php if (!$karyawan): ?>
-            <tr class="empty"><td colspan="9"><i class="bi bi-people d-block fs-2 mb-1"></i><?= translate_or('pgj_belum_ada_karyawan_data', 'Belum ada karyawan. Klik "Tambah karyawan".') ?></td></tr>
+            <tr class="empty"><td colspan="11"><i class="bi bi-people d-block fs-2 mb-1"></i><?= translate_or('pgj_belum_ada_karyawan_data', 'Belum ada karyawan. Klik "Tambah karyawan".') ?></td></tr>
           <?php else: foreach ($karyawan as $k): $id = (int) $k->id; $akun = !empty($k->id_user); ?>
             <tr class="baris-karyawan <?= (int) $k->ikut_gaji === 1 ? '' : 'opacity-50'; ?>">
               <td class="text-center">
@@ -137,6 +153,19 @@ foreach ($karyawan as $k) {
                 <?php if ($k->no_hp || $k->keterangan): ?>
                   <div class="text-muted" style="font-size:.72rem"><?= html_escape(trim($k->no_hp . ' ' . ($k->keterangan ? '· ' . $k->keterangan : ''))); ?></div>
                 <?php endif; ?>
+              </td>
+              <td><input type="text" inputmode="numeric" name="pin_fp[<?= $id; ?>]" class="form-control form-control-sm" maxlength="20" value="<?= html_escape((string) $k->pin_fp); ?>" placeholder="-" style="min-width:70px"></td>
+              <td class="libur-cell" style="min-width:150px">
+                <?php $khusus = $k->hari_libur !== null; $lk = $khusus ? array_filter(explode(',', $k->hari_libur), 'strlen') : array(); ?>
+                <select name="libur_mode[<?= $id; ?>]" class="form-select form-select-sm libur-mode">
+                  <option value="umum" <?= $khusus ? '' : 'selected'; ?>><?= translate_or('pgj_fp_ikut_umum', 'Umum') ?> (<?= $teks_umum; ?>)</option>
+                  <option value="khusus" <?= $khusus ? 'selected' : ''; ?>><?= translate_or('pgj_fp_khusus', 'Khusus...') ?></option>
+                </select>
+                <div class="libur-hari mt-1 <?= $khusus ? '' : 'd-none'; ?>" style="font-size:.75rem;white-space:nowrap">
+                  <?php foreach ($singkat as $no => $nm): ?>
+                    <label class="me-1"><input type="checkbox" class="form-check-input" name="libur[<?= $id; ?>][]" value="<?= $no; ?>" <?= in_array((string) $no, $lk, true) ? 'checked' : ''; ?>> <?= $nm; ?></label><?= $no === 3 ? '<br>' : ''; ?>
+                  <?php endforeach; ?>
+                </div>
               </td>
               <td><input type="text" name="jabatan[<?= $id; ?>]" class="form-control form-control-sm" maxlength="100" list="daftarJabatan" value="<?= html_escape((string) $k->jabatan); ?>"></td>
               <td><input type="text" name="no_rekening[<?= $id; ?>]" class="form-control form-control-sm" maxlength="100" value="<?= html_escape((string) $k->no_rekening); ?>" placeholder="<?= translate_or('pgj_tunai', 'tunai') ?>"></td>
@@ -183,6 +212,12 @@ document.addEventListener('DOMContentLoaded', function () {
       if (opt && opt.dataset.nama && !nama.value.trim()) { nama.value = opt.dataset.nama; }
     });
   }
+  // Libur: tampilkan pilihan hari kalau "Khusus"
+  document.querySelectorAll('.libur-mode').forEach(function (s) {
+    s.addEventListener('change', function () {
+      s.closest('.libur-cell').querySelector('.libur-hari').classList.toggle('d-none', s.value !== 'khusus');
+    });
+  });
   // Cari di tabel
   var cari = document.getElementById('cariKaryawan');
   if (cari) {

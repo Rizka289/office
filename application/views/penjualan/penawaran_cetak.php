@@ -100,7 +100,7 @@ foreach ($items as $idx_item => $it) {
       'tipe_motor'     => $it->tipe_motor,
       'input_power'    => $it->input_power,
       'voltage'        => $it->voltage,
-      'books_penutup'  => $it->books_penutup,
+      'books_penutup'  => (trim((string) $it->books_penutup) === '-') ? '' : $it->books_penutup,
       'kelengkapan'    => $it->kelengkapan,
       'gambar'         => $it->gambar_barang ?? null,
       'foto'           => $it->foto ?? null,

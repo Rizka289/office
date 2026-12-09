@@ -887,7 +887,7 @@ class Penawaran extends MY_Controller
     }
 
     // Pilihan masa konsinyasi (hari, dihitung sejak tanggal surat jalan)
-    const MASA_KONSINYASI = [30, 60];
+    const MASA_KONSINYASI = [30, 45, 60];
     const MASA_KONSINYASI_DEFAULT = 60;
 
     // Jenis penjualan dari form: biasa / konsinyasi (titip jual).

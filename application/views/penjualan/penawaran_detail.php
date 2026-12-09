@@ -113,7 +113,7 @@ $approved = (($header->status ?? 'draft') === 'approved');
 $batal    = (($header->status ?? 'draft') === 'batal');
 $is_manual = (($header->tipe ?? 'rumus') === 'manual');
 $is_konsinyasi = (($header->jenis_penjualan ?? 'biasa') === 'konsinyasi');
-$masa_konsinyasi = in_array((int) ($header->masa_konsinyasi ?? 0), [30, 60], true) ? (int) $header->masa_konsinyasi : 60;
+$masa_konsinyasi = in_array((int) ($header->masa_konsinyasi ?? 0), [30, 45, 60], true) ? (int) $header->masa_konsinyasi : 60;
 ?>
 
 <div class="pnw-detail-page">

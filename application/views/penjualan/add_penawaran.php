@@ -375,13 +375,14 @@ if ($is_edit && !empty($items_edit)) {
           </div>
           <?php
             $ada_kolom_masa = $this->db->field_exists('masa_konsinyasi', 'penawaran');
-            $masa_val = ($is_edit && in_array((int) ($pen->masa_konsinyasi ?? 0), [30, 60], true)) ? (int) $pen->masa_konsinyasi : 60;
+            $masa_val = ($is_edit && in_array((int) ($pen->masa_konsinyasi ?? 0), [30, 45, 60], true)) ? (int) $pen->masa_konsinyasi : 60;
           ?>
           <?php if ($ada_kolom_masa): ?>
             <div class="col-md-3" id="wrap_masa_konsinyasi" style="<?= $jenis_val === 'konsinyasi' ? '' : 'display:none'; ?>">
               <label for="masa_konsinyasi" class="form-label"><?= translate('i18n_masa_konsinyasi') ?></label>
               <select id="masa_konsinyasi" name="masa_konsinyasi" class="form-select" <?= $pajak_lock; ?>>
                 <option value="30" <?= $masa_val === 30 ? 'selected' : ''; ?>><?= translate('i18n_30_hari') ?></option>
+                <option value="45" <?= $masa_val === 45 ? 'selected' : ''; ?>><?= translate('i18n_45_hari') ?></option>
                 <option value="60" <?= $masa_val === 60 ? 'selected' : ''; ?>><?= translate('i18n_60_hari') ?></option>
               </select>
             </div>

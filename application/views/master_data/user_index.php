@@ -84,6 +84,7 @@
                             <option value="staff_purchasing"><?= translate('i18n_purchasing_admin_penawaran') ?></option>
                             <option value="staff_gudang"><?= translate('i18n_gudang') ?></option>
                             <option value="sales">Sales (input customer)</option>
+                            <option value="hrd">HRD (penggajian karyawan)</option>
                         </select>
                     </div>
                 </div>
@@ -134,6 +135,7 @@
                             <option value="staff_purchasing"><?= translate('i18n_purchasing_admin_penawaran') ?></option>
                             <option value="staff_gudang"><?= translate('i18n_gudang') ?></option>
                             <option value="sales">Sales (input customer)</option>
+                            <option value="hrd">HRD (penggajian karyawan)</option>
                         </select>
                     </div>
                 </div>
@@ -181,7 +183,8 @@
             finance: 'Finance',
             staff_purchasing: 'Purchasing',
             staff_gudang: 'Gudang',
-            sales: 'Sales'
+            sales: 'Sales',
+            hrd: 'HRD'
         };
         function labelRole(r) {
             if (!r) {

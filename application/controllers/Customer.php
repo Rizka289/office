@@ -9,7 +9,7 @@ defined('BASEPATH') or exit('No direct script access allowed');
  */
 class Customer extends MY_Controller
 {
-    private $role_boleh = ['super_admin', 'sales'];
+    private $role_boleh = ['super_admin', 'sales','staff_purchasing'];
 
     public function __construct()
     {
@@ -99,6 +99,63 @@ class Customer extends MY_Controller
             'current_page' => $page,
             'total_pages'  => (int) ceil($total / $perPage),
         ]);
+    }
+
+    // Unduh Excel: data sesuai pencarian & filter pemilik yang sedang tampil (?search=&pemilik=)
+    // Sales hanya mendapat customer miliknya sendiri.
+    public function export_excel()
+    {
+        $search = trim((string) $this->input->get('search', true));
+        $admin  = !$this->_is_sales();
+        $info   = array();
+
+        if (!$admin) {
+            if (!$this->Customer_model->ada_kolom_pemilik()) {
+                show_error('Kolom pemilik customer belum dibuat. Hubungi admin (jalankan customer_sales.sql).', 403);
+            }
+            $pemilik = $this->_id_user();
+            $info[]  = translate_or('exp_customer_saya', 'Customer yang saya input');
+        } else {
+            $p       = $this->input->get('pemilik', true);
+            $pemilik = ($p === null || $p === '') ? null : (int) $p;
+            if ($pemilik === 0) {
+                $info[] = translate_or('exp_filter', 'Filter') . ': ' . translate_or('exp_belum_ada_pemilik', 'Belum ada pemilik');
+            } elseif ($pemilik !== null) {
+                $nama_sales = '';
+                foreach ($this->Customer_model->get_sales_list() as $s) {
+                    if ((int) $s->id === $pemilik) { $nama_sales = $s->nama; }
+                }
+                $info[] = translate_or('exp_diinput_oleh', 'Diinput oleh') . ': ' . ($nama_sales ?: '#' . $pemilik);
+            }
+        }
+        if ($search !== '') {
+            $info[] = translate_or('exp_pencarian', 'Pencarian') . ': "' . $search . '"';
+        }
+
+        $data = $this->Customer_model->get_customer_paginated($search, 1000000, 0, $pemilik);
+        $info[] = count($data) . ' ' . translate_or('exp_customer', 'customer') . ' · '
+            . translate_or('exp_diunduh', 'diunduh') . ' ' . date('d/m/Y H:i') . ' ' . translate_or('exp_oleh', 'oleh') . ' '
+            . (string) $this->session->userdata('nama');
+
+        $ada_tgl     = $data && array_key_exists('created_at', $data[0]);
+        $tampil_pml  = $admin && $this->Customer_model->ada_kolom_pemilik();
+        $kolom = array('No', translate_or('exp_nama', 'Nama customer'), translate_or('exp_kontak', 'Kontak'), translate_or('exp_alamat', 'Alamat'));
+        $lebar = array(5, 34, 18, 60);
+        if ($tampil_pml) { $kolom[] = translate_or('exp_diinput_oleh', 'Diinput oleh'); $lebar[] = 22; }
+        if ($ada_tgl)    { $kolom[] = translate_or('exp_tgl_input', 'Tanggal input'); $lebar[] = 16; }
+
+        $baris = array();
+        foreach (array_reverse($data) as $i => $c) {   // urut dari yang paling lama diinput
+            $r = array($i + 1, (string) $c['nama'], (string) $c['kontak'], trim(preg_replace('/\s+/', ' ', (string) $c['alamat'])));
+            if ($tampil_pml) { $r[] = !empty($c['nama_pemilik']) ? $c['nama_pemilik'] : '-'; }
+            if ($ada_tgl)    { $r[] = !empty($c['created_at']) ? date('d/m/Y', strtotime($c['created_at'])) : ''; }
+            $baris[] = $r;
+        }
+
+        $this->kirim_daftar_excel(
+            translate_or('exp_judul_customer', 'Data Customer'), $info, $kolom, $baris, $lebar,
+            'Data_Customer_' . date('Ymd_His')
+        );
     }
 
     // AJAX: simpan customer baru

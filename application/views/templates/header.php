@@ -262,7 +262,8 @@
      * (lihat MY_Controller::requireRole(), mis. 'super_admin', 'staff_purchasing').
      *
      * Ringkasan menu per role:
-     *   sales        : Master Data > Customer (hanya customer yang ia input sendiri)
+     *   sales        : Master Data > Customer (hanya customer yang ia input sendiri),
+     *                  Penjualan Saya > Penjualan & Komisi (komisi/index)
      *   staff_gudang : Proses Pesanan, Konsinyasi, Purchase Order (lihat), Penerimaan Barang,
      *                  Surat Jalan, Stok Barang, Kartu Stok, Stok Opname, SPK Pesanan, SPK (material)
      */
@@ -293,7 +294,55 @@
                     'label' => translate('menu_customer'),
                     'icon'  => 'bi-people',
                     'url'   => 'customer',
-                    'roles' => ['super_admin', 'sales'],
+                    'roles' => ['super_admin', 'sales','staff_purchasing'],
+                ],
+            ],
+        ],
+
+        [
+            // HRD: data gaji karyawan & penggajian bulanan (sales + komisi). Lihat controllers/Penggajian.php
+            'key'   => 'hrd',
+            'label' => translate_or('pgj_menu_hrd', 'HRD'),
+            'icon'  => 'bi bi-person-vcard',
+            'roles' => ['super_admin', 'hrd', 'atasan', 'finance'],
+            'items' => [
+                [
+                    'key'   => 'penggajian',
+                    'label' => translate_or('pgj_penggajian', 'Penggajian'),
+                    'icon'  => 'bi-cash-coin',
+                    'url'   => 'penggajian',
+                    'roles' => ['super_admin', 'hrd', 'atasan', 'finance'],
+                ],
+                [
+                    'key'   => 'gaji_karyawan',
+                    'label' => translate_or('pgj_data_karyawan', 'Data Karyawan & Gaji'),
+                    'icon'  => 'bi-person-gear',
+                    'url'   => 'penggajian/karyawan',
+                    'roles' => ['super_admin', 'hrd'],
+                ],
+                [
+                    'key'   => 'komisi_hrd',
+                    'label' => translate_or('kms_komisi_sales', 'Komisi Sales'),
+                    'icon'  => 'bi-wallet2',
+                    'url'   => 'komisi/rekap',
+                    'roles' => ['hrd'], // role lain sudah punya di grup Penjualan
+                ],
+            ],
+        ],
+
+        [
+            // Khusus sales: lihat penjualan sendiri & komisi yang didapat. Lihat controllers/Komisi.php
+            'key'   => 'penjualan_saya',
+            'label' => translate_or('kms_menu_penjualan_saya', 'Penjualan Saya'),
+            'icon'  => 'bi bi-graph-up-arrow',
+            'roles' => ['sales'],
+            'items' => [
+                [
+                    'key'   => 'komisi_saya',
+                    'label' => translate_or('kms_menu_komisi_saya', 'Penjualan & Komisi'),
+                    'icon'  => 'bi-wallet2',
+                    'url'   => 'komisi',
+                    'roles' => ['sales'],
                 ],
             ],
         ],
@@ -346,6 +395,14 @@
                     'icon'  => 'bi-box',
                     'url'   => 'sales_order',
                     'roles' => ['super_admin', 'atasan', 'finance', 'staff_purchasing'],
+                ],
+                [
+                    // Rekap penjualan & komisi per sales + aturan komisi. Lihat controllers/Komisi.php
+                    'key'   => 'komisi',
+                    'label' => translate_or('kms_komisi_sales', 'Komisi Sales'),
+                    'icon'  => 'bi-wallet2',
+                    'url'   => 'komisi/rekap',
+                    'roles' => ['super_admin', 'atasan', 'finance'],
                 ],
                 [
                     // SO berjalan: atur sumber item, buat PO / SPK / SJ

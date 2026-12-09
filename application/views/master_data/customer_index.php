@@ -22,11 +22,31 @@ $opsi_pemilik = function ($kosong) use ($sales_list) {
                 <div class="small text-muted fw-normal">Hanya customer yang Anda input sendiri yang tampil di sini.</div>
             <?php endif; ?>
         </h6>
-        <!-- Trigger Modal Tambah Customer -->
-        <button type="button" class="btn btn-sm btn-brand" data-bs-toggle="modal" data-bs-target="#modalTambahCustomer">
-            <i class="bi bi-plus-lg"></i> <?= translate('add') ?>
-        </button>
+        <div class="d-flex gap-2">
+            <!-- Export Excel: ikut pencarian & filter pemilik yang sedang aktif -->
+            <a href="<?= site_url('customer/export_excel') ?>" id="btnExportCustomer" class="btn btn-sm btn-outline-success">
+                <i class="bi bi-file-earmark-excel"></i> <?= translate_or('exp_export_excel', 'Export Excel') ?>
+            </a>
+            <!-- Trigger Modal Tambah Customer -->
+            <button type="button" class="btn btn-sm btn-brand" data-bs-toggle="modal" data-bs-target="#modalTambahCustomer">
+                <i class="bi bi-plus-lg"></i> <?= translate('add') ?>
+            </button>
+        </div>
     </div>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        var btn = document.getElementById('btnExportCustomer');
+        if (!btn) { return; }
+        btn.addEventListener('click', function () {
+            var q = new URLSearchParams();
+            var s = document.getElementById('searchCustomer');
+            var p = document.getElementById('filterPemilik');
+            if (s && s.value.trim() !== '') { q.set('search', s.value.trim()); }
+            if (p && p.value !== '') { q.set('pemilik', p.value); }
+            btn.href = '<?= site_url('customer/export_excel') ?>' + (q.toString() ? '?' + q.toString() : '');
+        });
+    });
+    </script>
 
     <!-- ================= SEARCH BOX ================= -->
     <div class="row mb-3">

@@ -5,7 +5,7 @@ defined('BASEPATH') or exit('No direct script access allowed');
 class User extends MY_Controller
 {
     // Role sistem (lihat juga Pemenuhan::$izin dan menu di templates/header.php)
-    private $role_valid = ['super_admin', 'atasan', 'finance', 'staff_purchasing', 'staff_gudang', 'sales'];
+    private $role_valid = ['super_admin', 'atasan', 'finance', 'staff_purchasing', 'staff_gudang', 'sales', 'hrd'];
 
     public function __construct()
     {

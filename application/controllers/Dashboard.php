@@ -11,6 +11,11 @@ class Dashboard extends MY_Controller
             redirect('customer');
             return;
         }
+        // HRD tidak punya dashboard: langsung ke penggajian
+        if ($this->session->userdata('logged_in') && $this->session->userdata('role') === 'hrd') {
+            redirect('penggajian');
+            return;
+        }
         // Sesuaikan role apa saja yang boleh akses dashboard
         $this->requireRole(['super_admin', 'atasan', 'finance', 'staff_purchasing', 'staff_gudang']);
     }

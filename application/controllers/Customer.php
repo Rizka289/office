@@ -260,20 +260,78 @@ class Customer extends MY_Controller
         if ($this->input->method() !== 'post') {
             show_404();
         }
-        if (!$this->_boleh_ubah($this->Customer_model->get_by_id($id))) {
+        $cus = $this->Customer_model->get_by_id($id);
+        if (!$this->_boleh_ubah($cus)) {
             $this->jsonResponse(['status' => false, 'message' => translate('i18n_data_tidak_ditemukan_2')]);
             return;
         }
 
-        $result = $this->Customer_model->delete_customer($id);
-        if ($result['success']) {
-            $this->jsonResponse(['status' => true, 'message' => translate('message_delete_sukses')]);
+        // 1. Data yang sudah punya transaksi tidak boleh dihapus, siapa pun yang meminta
+        if ($this->Customer_model->punya_transaksi($id)) {
+            $this->jsonResponse(['status' => false, 'message' => translate('hps_ada_transaksi')]);
             return;
         }
 
-        $code = (int) $result['error']['code'];
-        log_message('error', 'Delete Customer gagal: ' . $result['error']['message']);
-        $msg = ($code === 1451) ? translate('p_customer_relasi') : translate('i18n_gagal_menghapus_data_dari_database');
-        $this->jsonResponse(['status' => false, 'message' => $msg]);
+        // 2. Super admin: langsung dihapus (soft delete)
+        if ($this->session->userdata('role') === 'super_admin') {
+            $this->Customer_model->update_customer($id, ['is_deleted' => 1]);
+            $this->jsonResponse(['status' => true, 'message' => translate('hps_data_terhapus_ok')]);
+            return;
+        }
+
+        // 3. Role lain (sales dll): ajukan dulu ke super admin
+        if ($this->Customer_model->ada_pengajuan_pending($id)) {
+            $this->jsonResponse(['status' => false, 'message' => translate('hps_sudah_ada')]);
+            return;
+        }
+        $this->Customer_model->ajukan_hapus($id, $this->_id_user());
+        $this->jsonResponse(['status' => true, 'message' => translate('hps_diajukan_ok')]);
+    }
+
+    // ================= SUPER ADMIN: SETUJU / TOLAK PENGAJUAN HAPUS =================
+
+    // POST customer/setujui_hapus/{id_request}
+    public function setujui_hapus($id_request = 0)
+    {
+        if ($this->session->userdata('role') !== 'super_admin') {
+            $this->jsonResponse(['status' => false, 'message' => 'Hanya Super Admin yang boleh menyetujui.'], 403);
+            return;
+        }
+        if ($this->input->method() !== 'post') {
+            show_404();
+        }
+
+        $hasil = $this->Customer_model->setujui_hapus((int) $id_request, $this->_id_user());
+
+        $pesan = array(
+            'ok'              => 'Disetujui. Customer sudah dihapus.',
+            'ada_transaksi'   => 'Tidak bisa dihapus: customer sudah memiliki transaksi. Pengajuan otomatis ditolak.',
+            'tidak_ditemukan' => 'Pengajuan tidak ditemukan atau sudah diproses.',
+            'gagal'           => 'Terjadi kesalahan saat memproses data.',
+        );
+        $this->jsonResponse([
+            'status'  => $hasil === 'ok',
+            'message' => $pesan[$hasil] ?? $pesan['gagal'],
+        ]);
+    }
+
+    // POST customer/tolak_hapus/{id_request}
+    public function tolak_hapus($id_request = 0)
+    {
+        if ($this->session->userdata('role') !== 'super_admin') {
+            $this->jsonResponse(['status' => false, 'message' => 'Hanya Super Admin yang boleh menolak.'], 403);
+            return;
+        }
+        if ($this->input->method() !== 'post') {
+            show_404();
+        }
+
+        $catatan = trim((string) $this->input->post('catatan', true));
+        $ok = $this->Customer_model->tolak_hapus((int) $id_request, $this->_id_user(), $catatan !== '' ? $catatan : null);
+
+        $this->jsonResponse([
+            'status'  => (bool) $ok,
+            'message' => $ok ? 'Pengajuan hapus ditolak. Data customer tetap ada.' : 'Pengajuan tidak ditemukan atau sudah diproses.',
+        ]);
     }
 }

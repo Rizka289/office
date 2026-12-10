@@ -3,6 +3,7 @@ $is_sales    = !empty($is_sales);
 $ada_pemilik = !empty($ada_pemilik);
 $sales_list  = isset($sales_list) ? $sales_list : array();
 $tampil_pemilik = !$is_sales && $ada_pemilik;   // kolom & pilihan "Diinput oleh" hanya untuk admin
+$is_super = ($this->session->userdata('role') === 'super_admin');
 $jml_kolom   = $tampil_pemilik ? 6 : 5;
 // Pilihan pemilik (admin): kosong = saya sendiri
 $opsi_pemilik = function ($kosong) use ($sales_list) {
@@ -182,6 +183,34 @@ $opsi_pemilik = function ($kosong) use ($sales_list) {
     </div>
 </div>
 
+<!-- ================= MODAL PENGAJUAN HAPUS (super admin) ================= -->
+<div class="modal fade" id="modalPengajuanHapus" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header" style="background: var(--brand); color: #fff;">
+                <h5 class="modal-title fs-6"><i class="bi bi-trash"></i> <?= translate('hps_menu') ?></h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">Sales mengajukan penghapusan customer:</p>
+                <p class="fw-bold fs-5 mb-3" id="hapusNamaCustomer"></p>
+                <input type="hidden" id="hapusReqId">
+                <div class="mb-2">
+                    <label class="form-label small fw-bold"><?= translate('hps_alasan_tolak') ?> <span class="text-muted fw-normal">(<?= translate('i18n_opsional_2') ?>, diisi kalau ditolak)</span></label>
+                    <input type="text" id="hapusCatatan" class="form-control form-control-sm" maxlength="255">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal"><?= translate('btn_batal') ?></button>
+                <button type="button" class="btn btn-sm btn-outline-danger" id="btnTolakHapus"><?= translate('hps_tolak') ?></button>
+                <button type="button" class="btn btn-sm btn-success" id="btnSetujuHapus"><?= translate('hps_setuju') ?></button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+
 <!-- ================= JS Khusus Halaman Customer (bukan bagian layout) ================= -->
 <script>
     $(document).ready(function() {
@@ -189,6 +218,7 @@ $opsi_pemilik = function ($kosong) use ($sales_list) {
         var currentSearch = '';
         var jmlKolom = <?= (int) $jml_kolom ?>;
         var tampilPemilik = <?= $tampil_pemilik ? 'true' : 'false' ?>;
+        var isSuper = <?= $is_super ? 'true' : 'false' ?>;
         var searchTimer = null;
 
         // Ambil url list_data sekali saja
@@ -269,6 +299,10 @@ $opsi_pemilik = function ($kosong) use ($sales_list) {
                     '<td class="text-center">' +
                     '<button class="btn btn-sm btn-outline-warning btn-edit" data-id="' + cus.id + '" title="<?= tj('update') ?>"><i class="bi bi-pencil"></i></button> ' +
                     '<button class="btn btn-sm btn-outline-danger btn-delete" data-id="' + cus.id + '" data-nama="' + escapeHtml(cus.nama) + '" title="<?= tj('hapus') ?>"><i class="bi bi-trash"></i></button>' +
+                    (isSuper && cus.id_pengajuan_hapus
+                        ? ' <button class="btn btn-sm btn-outline-primary btn-lihat-hapus" data-req="' + cus.id_pengajuan_hapus + '" data-nama="' + escapeHtml(cus.nama) + '" title="Lihat pengajuan hapus"><i class="bi bi-eye"></i></button>'
+                        : '') +
+                    
                     '</td>' +
                     '</tr>';
                 $tbody.append(tr);
@@ -497,6 +531,49 @@ $opsi_pemilik = function ($kosong) use ($sales_list) {
                     handleAjaxError(xhr, '<?= tj('i18n_terjadi_kesalahan_saat_menghapus_data') ?>');
                 }
             });
+        });
+        // 5. SUPER ADMIN: buka rincian pengajuan hapus
+        $(document).on('click', '.btn-lihat-hapus', function() {
+            $('#hapusReqId').val($(this).data('req'));
+            $('#hapusNamaCustomer').text($(this).data('nama'));
+            $('#hapusCatatan').val('');
+            $('#modalPengajuanHapus').modal('show');
+        });
+
+        // Kirim keputusan (setujui_hapus / tolak_hapus)
+        function kirimKeputusan(aksi) {
+            var reqId = $('#hapusReqId').val();
+            var postData = {};
+            postData[csrfName] = getCsrfToken();
+            if (aksi === 'tolak_hapus') {
+                postData.catatan = $('#hapusCatatan').val();
+            }
+
+            $('#btnSetujuHapus, #btnTolakHapus').prop('disabled', true);
+            $.ajax({
+                url: "<?= site_url('customer/'); ?>" + aksi + '/' + reqId,
+                type: 'POST',
+                data: postData,
+                dataType: 'JSON',
+                success: function(response) {
+                    handleCsrfFromResponse(response);
+                    alert(response.message);
+                    location.reload();
+                },
+                error: function(xhr) {
+                    $('#btnSetujuHapus, #btnTolakHapus').prop('disabled', false);
+                    handleAjaxError(xhr, '<?= tj('i18n_terjadi_kesalahan_saat_menyimpan_data') ?>');
+                }
+            });
+        }
+
+        $('#btnSetujuHapus').on('click', function() {
+            if (confirm('<?= tj('hps_yakin_setuju') ?>')) {
+                kirimKeputusan('setujui_hapus');
+            }
+        });
+        $('#btnTolakHapus').on('click', function() {
+            kirimKeputusan('tolak_hapus');
         });
     });
 </script>

@@ -10,7 +10,7 @@
  * return array(
  *   'list'  => [ [ikon, judul, sub, url, waktu, jenis], ... ],
  *   'badge' => [ key_menu => jumlah ],
- *   'count' => [ 'penawaran' => n, 'po' => n ],
+ *   'count' => [ 'penawaran' => n, 'po' => n, 'hapus_customer' => n ],
  * )
  */
 if (!function_exists('get_notifikasi')) {
@@ -23,7 +23,7 @@ if (!function_exists('get_notifikasi')) {
 
         $notif_list  = array();
         $notif_badge = array();
-        $notif_count = array('penawaran' => 0, 'po' => 0);
+        $notif_count = array('penawaran' => 0, 'po' => 0, 'hapus_customer' => 0);
 
         if (in_array($role, array('atasan', 'super_admin'), true)) {
             $CI       =& get_instance();
@@ -76,11 +76,40 @@ if (!function_exists('get_notifikasi')) {
                 $notif_count['po']++;
             }
 
+            // 3) Pengajuan hapus customer (khusus super admin)
+            if ($role === 'super_admin') {
+                $db_debug2 = $CI->db->db_debug;
+                $CI->db->db_debug = false;
+                $qh = $CI->db->query(
+                    "SELECT r.id, r.created_at, c.nama AS nama_customer, u.nama AS nama_pengaju
+                       FROM customer_hapus_request r
+                       JOIN customer c   ON c.id = r.id_customer
+                       LEFT JOIN users u ON u.id = r.diajukan_oleh
+                      WHERE r.status = 'pending'
+                      ORDER BY r.id ASC"
+                );
+                $CI->db->db_debug = $db_debug2;
+                foreach ($qh ? $qh->result() : array() as $r) {
+                    $notif_list[] = array(
+                        'jenis' => 'hapus_customer',
+                        'ikon'  => 'bi-trash-fill text-danger',
+                        'judul' => translate('hps_menu') . ': ' . $r->nama_customer,
+                        'sub'   => translate('hps_diajukan_oleh') . ' ' . ($r->nama_pengaju ?: '-'),
+                        'url'   => site_url('customer'),
+                        'waktu' => $r->created_at ? date('d M Y', strtotime($r->created_at)) : '',
+                    );
+                    $notif_count['hapus_customer']++;
+                }
+            }
+
             if ($notif_count['penawaran']) {
                 $notif_badge['penawaran'] = $notif_count['penawaran'];
             }
             if ($notif_count['po']) {
                 $notif_badge['po'] = $notif_count['po'];
+            }
+            if ($notif_count['hapus_customer']) {
+                $notif_badge['hapus_customer'] = $notif_count['hapus_customer'];
             }
         }
 

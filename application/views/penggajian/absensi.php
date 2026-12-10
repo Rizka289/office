@@ -82,11 +82,15 @@ foreach ($karyawan as $k) {
             <input type="text" inputmode="numeric" name="potongan_per_hari_alpa" class="form-control form-control-sm inp-rp" value="<?= $angka($a->potongan_per_hari_alpa); ?>" placeholder="0"></div>
           <div class="col-4"><label class="form-label small text-muted mb-1"><?= translate_or('pgj_fp_lembur_jam', 'Upah lembur / jam') ?></label>
             <input type="text" inputmode="numeric" name="lembur_per_jam" class="form-control form-control-sm inp-rp" value="<?= $angka($a->lembur_per_jam); ?>" placeholder="0"></div>
-          <?php if (Penggajian_model::MODE_PROPORSIONAL): ?>
-            <div class="col-12"><div class="alert alert-info py-2 small mb-1">
-              <i class="bi bi-calculator me-1"></i><?= translate_or('pgj_fp_ket_proporsional', 'Potongan alpa / telat & upah lembur dihitung otomatis dari gaji tiap karyawan: gaji ÷ hari kerja bulan itu ÷ jam kerja (jam pulang − jam masuk). Tiga angka tarif di atas hanya dipakai untuk karyawan yang gajinya 0.') ?>
-            </div></div>
-          <?php endif; ?>
+          <div class="col-12">
+            <label class="small"><input type="checkbox" class="form-check-input" name="lembur_wajib_setuju" value="1" <?= (int) $a->lembur_wajib_setuju ? 'checked' : ''; ?>>
+              <b><?= translate_or('pgj_fp_wajib_setuju', 'Lembur harus disetujui') ?></b>
+              <span class="text-muted">— <?= translate_or('pgj_fp_ket_wajib', 'hanya jam yang disetujui yang dibayar, walau scan pulang telat') ?></span></label>
+          </div>
+          <div class="col-6"><label class="form-label small text-muted mb-1"><?= translate_or('pgj_fp_maks_jam', 'Maks. lembur / hari (jam, 0 = bebas)') ?></label>
+            <input type="number" min="0" max="24" name="lembur_maks_jam" class="form-control form-control-sm" value="<?= (int) $a->lembur_maks_jam; ?>"></div>
+          <div class="col-6"><label class="form-label small text-muted mb-1"><?= translate_or('pgj_fp_peringatan', 'Tandai jika lembur ≥ ... hari / bulan') ?></label>
+            <input type="number" min="0" name="peringatan_hari_lembur" class="form-control form-control-sm" value="<?= (int) $a->peringatan_hari_lembur; ?>"></div>
           <div class="col-12 small">
             <span class="text-muted me-2"><?= translate_or('pgj_fp_hari_libur_umum', 'Hari libur umum:') ?></span>
             <?php foreach ($hari as $no => $nm): ?>
@@ -178,7 +182,12 @@ foreach ($karyawan as $k) {
                 <td class="text-center <?= $x['alpa'] ? 'text-danger fw-semibold' : ''; ?>"><?= (int) $x['alpa']; ?>
                   <div class="text-muted fw-normal" style="font-size:.72rem"><?= translate_or('pgj_fp_dari', 'dari') ?> <?= (int) $x['hari_kerja']; ?></div></td>
                 <td class="text-end <?= $x['telat_menit'] ? 'text-danger' : ''; ?>"><?= (int) $x['telat_menit']; ?> <?= translate_or('pgj_fp_mnt', 'mnt') ?></td>
-                <td class="text-end"><?= (int) $x['lembur_jam']; ?> <?= translate_or('pgj_fp_jam', 'jam') ?></td>
+                <td class="text-end">
+                  <?= (int) $x['lembur_jam']; ?> <?= translate_or('pgj_fp_jam', 'jam') ?>
+                  <?php if ((int) $x['lembur_finger'] !== (int) $x['lembur_jam']): ?><div class="text-muted" style="font-size:.72rem"><?= translate_or('pgj_fp_menurut_finger', 'menurut finger') ?> <?= (int) $x['lembur_finger']; ?> <?= translate_or('pgj_fp_jam', 'jam') ?></div><?php endif; ?>
+                  <?php if ((int) $x['belum'] > 0): ?><a href="<?= site_url('penggajian/absensi' . $q . '&pin=' . urlencode($k->pin_fp)); ?>#harian" class="badge bg-warning text-dark text-decoration-none"><?= (int) $x['belum']; ?> <?= translate_or('pgj_fp_belum_diputuskan', 'hari belum diputuskan') ?></a><?php endif; ?>
+                  <?php if ((int) $a->peringatan_hari_lembur > 0 && (int) $x['hari_lembur'] >= (int) $a->peringatan_hari_lembur): ?><div class="text-danger" style="font-size:.72rem"><i class="bi bi-exclamation-triangle me-1"></i><?= translate_or('pgj_fp_sering_lembur', 'lembur') ?> <?= (int) $x['hari_lembur']; ?> <?= translate_or('pgj_fp_hari', 'hari') ?></div><?php endif; ?>
+                </td>
                 <td class="text-end text-success"><?= $rp($x['upah_lembur']); ?></td>
                 <td class="text-end text-danger"><?= $x['potongan_absen'] > 0 ? '- ' . $rp($x['potongan_absen']) : $rp(0); ?></td>
                 <td class="text-center"><a href="<?= site_url('penggajian/absensi' . $q . '&pin=' . urlencode($k->pin_fp)); ?>#harian" class="btn btn-sm btn-outline-secondary" title="<?= translate_or('kms_lihat_rincian', 'Lihat rincian') ?>"><i class="bi bi-calendar3"></i></a></td>
@@ -199,8 +208,15 @@ foreach ($karyawan as $k) {
       <div class="card-box mb-3" id="harian">
         <h6 class="fw-bold mb-2"><i class="bi bi-calendar3 me-1"></i><?= translate_or('pgj_fp_rincian', 'Rincian harian') ?>:
           PIN <?= html_escape($pin_detail); ?><?= isset($nama_pin[$pin_detail]) ? ' · ' . html_escape($nama_pin[$pin_detail]) : ''; ?></h6>
-        <div class="table-responsive"><table class="table table-sm mb-0">
-          <tr><th><?= translate_or('pgj_fp_tanggal', 'Tanggal') ?></th><th><?= translate_or('pgj_fp_masuk', 'Masuk') ?></th><th><?= translate_or('pgj_fp_pulang', 'Pulang') ?></th><th class="text-center"><?= translate_or('pgj_fp_scan', 'Scan') ?></th><th class="text-end"><?= translate_or('pgj_fp_telat', 'Telat') ?></th><th class="text-end"><?= translate_or('pgj_fp_lembur', 'Lembur') ?></th></tr>
+        <?php $wajib = (int) $a->lembur_wajib_setuju === 1; ?>
+        <?php if ($wajib): ?>
+          <div class="text-muted small mb-2"><?= translate_or('pgj_fp_ket_setuju', 'Isi jam lembur yang disetujui (0 = tidak disetujui, kosong = belum diputuskan) dan keterangan pekerjaannya. Upah lembur hanya dihitung dari jam yang disetujui.') ?></div>
+          <?= form_open('penggajian/simpan_lembur'); ?>
+          <input type="hidden" name="periode" value="<?= html_escape($periode); ?>">
+          <input type="hidden" name="pin" value="<?= html_escape($pin_detail); ?>">
+        <?php endif; ?>
+        <div class="table-responsive"><table class="table table-sm mb-0 align-middle">
+          <tr><th><?= translate_or('pgj_fp_tanggal', 'Tanggal') ?></th><th><?= translate_or('pgj_fp_masuk', 'Masuk') ?></th><th><?= translate_or('pgj_fp_pulang', 'Pulang') ?></th><th class="text-center"><?= translate_or('pgj_fp_scan', 'Scan') ?></th><th class="text-end"><?= translate_or('pgj_fp_telat', 'Telat') ?></th><th class="text-end"><?= translate_or('pgj_fp_lembur', 'Lembur') ?></th><?php if ($wajib): ?><th style="width:110px"><?= translate_or('pgj_fp_jam_setuju', 'Disetujui (jam)') ?></th><th><?= translate_or('pgj_fp_keterangan', 'Keterangan kerja') ?></th><?php endif; ?></tr>
           <?php foreach ($harian as $h): $w = date('w', strtotime($h->tanggal)); ?>
             <tr class="<?= in_array((string) $w, $libur_pin, true) ? 'table-light' : ''; ?>">
               <td><?= $hari[$w] . ', ' . date('d/m/Y', strtotime($h->tanggal)); ?></td>
@@ -210,10 +226,23 @@ foreach ($karyawan as $k) {
               <td class="text-center"><?= (int) $h->n; ?></td>
               <td class="text-end"><?= $h->telat ? (int) $h->telat . ' ' . translate_or('pgj_fp_mnt', 'mnt') : '-'; ?></td>
               <td class="text-end"><?= $h->lembur ? (int) $h->lembur . ' ' . translate_or('pgj_fp_jam', 'jam') : '-'; ?></td>
+              <?php if ($wajib): $sj = isset($setuju[$pin_detail . '|' . $h->tanggal]) ? $setuju[$pin_detail . '|' . $h->tanggal] : null; ?>
+                <?php if ($h->lembur > 0 || $sj): ?>
+                  <td><input type="number" min="0" max="24" name="jam[<?= $h->tanggal; ?>]" class="form-control form-control-sm jam-setuju" data-finger="<?= (int) $h->lembur; ?>" value="<?= $sj ? (int) $sj->jam_setuju : ''; ?>" placeholder="?"></td>
+                  <td><input type="text" maxlength="255" name="ket[<?= $h->tanggal; ?>]" class="form-control form-control-sm" style="min-width:180px" value="<?= html_escape($sj ? (string) $sj->keterangan : ''); ?>" placeholder="<?= translate_or('pgj_fp_contoh_ket', 'mis. kejar order pintu PT Maju') ?>"></td>
+                <?php else: ?><td></td><td></td><?php endif; ?>
+              <?php endif; ?>
             </tr>
           <?php endforeach; ?>
-          <?php if (!$harian): ?><tr><td colspan="6" class="text-muted"><?= translate_or('pgj_fp_tidak_ada_scan', 'Tidak ada scan di bulan ini.') ?></td></tr><?php endif; ?>
+          <?php if (!$harian): ?><tr><td colspan="8" class="text-muted"><?= translate_or('pgj_fp_tidak_ada_scan', 'Tidak ada scan di bulan ini.') ?></td></tr><?php endif; ?>
         </table></div>
+        <?php if ($wajib): ?>
+          <div class="d-flex gap-2 mt-3">
+            <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-check2-square me-1"></i><?= translate_or('pgj_fp_simpan_setuju', 'Simpan persetujuan') ?></button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="document.querySelectorAll('.jam-setuju').forEach(function (i) { if (i.value === '') { i.value = i.dataset.finger; } });"><?= translate_or('pgj_fp_setujui_semua', 'Setujui yang kosong sesuai finger') ?></button>
+          </div>
+          <?= form_close(); ?>
+        <?php endif; ?>
       </div>
     <?php endif; ?>
 

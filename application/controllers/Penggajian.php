@@ -277,14 +277,18 @@ class Penggajian extends MY_Controller
             if ((string) $k->pin_fp === '' || (int) $k->ikut_gaji !== 1) {
                 continue;
             }
-            $a = $this->Penggajian_model->angka_absensi($k, $periode);
-            $a['scan_1x'] = isset($rk['per_pin'][$k->pin_fp]) ? $rk['per_pin'][$k->pin_fp]['scan_1x'] : 0;
+            $a = $fp->angka_karyawan($k->pin_fp, $periode, $k->hari_libur);
+            $pp = isset($rk['per_pin'][$k->pin_fp]) ? $rk['per_pin'][$k->pin_fp] : array();
+            foreach (array('scan_1x', 'lembur_finger', 'hari_lembur', 'belum') as $f) {
+                $a[$f] = isset($pp[$f]) ? $pp[$f] : 0;
+            }
             $baris[] = array('k' => $k, 'a' => $a);
         }
 
         // rincian harian 1 karyawan
         $pin_detail = preg_replace('/[^\d]/', '', (string) $this->input->get('pin'));
         $harian = array();
+        $setuju = $pin_detail !== '' ? $fp->setuju_periode($periode, $pin_detail) : array();
         if ($pin_detail !== '') {
             foreach ($fp->harian($periode, $pin_detail) as $h) {
                 list($h->telat, $h->lembur, $h->hanya_pulang) = $fp->hitung_hari($h, $fp->aturan());
@@ -299,6 +303,7 @@ class Penggajian extends MY_Controller
         $data['bulan']        = $bulan;
         $data['aturan']       = $fp->aturan();
         $data['ada_data']     = $rk !== null;
+        $data['setuju']       = $setuju;
         $data['data_sampai']  = $rk ? $rk['sampai'] : null;
         $data['hari_kerja']   = $fp->hari_kerja($periode, null, $data['data_sampai']);
         $data['baris']        = $baris;
@@ -344,10 +349,37 @@ class Penggajian extends MY_Controller
             'potongan_per_menit'     => $this->_angka($this->input->post('potongan_per_menit')),
             'potongan_per_hari_alpa' => $this->_angka($this->input->post('potongan_per_hari_alpa')),
             'lembur_per_jam'         => $this->_angka($this->input->post('lembur_per_jam')),
+            'lembur_wajib_setuju'    => $this->input->post('lembur_wajib_setuju') ? 1 : 0,
+            'lembur_maks_jam'        => max(0, min(24, (int) $this->input->post('lembur_maks_jam'))),
+            'peringatan_hari_lembur' => max(0, (int) $this->input->post('peringatan_hari_lembur')),
             'hari_libur'             => implode(',', $libur),
         ));
         $this->session->set_flashdata('success', translate_or('pgj_fp_aturan_disimpan', 'Aturan absensi disimpan. Tekan "Hitung ulang" di penggajian draft supaya angkanya ikut berubah.'));
         redirect('penggajian/absensi?periode=' . (string) $this->input->post('periode'));
+    }
+
+    // Simpan persetujuan lembur 1 karyawan untuk 1 bulan (jam kosong = belum diputuskan, 0 = ditolak)
+    public function simpan_lembur()
+    {
+        $this->_wajib_ubah();
+        $periode = (string) $this->input->post('periode');
+        $pin     = preg_replace('/[^\d]/', '', (string) $this->input->post('pin'));
+        $jam     = (array) $this->input->post('jam');
+        $ket     = (array) $this->input->post('ket', true);
+        if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periode) && $pin !== '') {
+            foreach ($jam as $tgl => $j) {
+                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl) || substr($tgl, 0, 7) !== $periode) {
+                    continue;
+                }
+                $j = trim((string) $j);
+                if ($j !== '' && !ctype_digit($j)) {
+                    continue;
+                }
+                $this->Absensi_fp_model->simpan_setuju($pin, $tgl, $j, mb_substr(trim((string) (isset($ket[$tgl]) ? $ket[$tgl] : '')), 0, 255), $this->_id_user());
+            }
+            $this->session->set_flashdata('success', translate_or('pgj_fp_lembur_disimpan', 'Persetujuan lembur disimpan. Di penggajian draft, tekan "Hitung ulang" supaya upah lembur ikut berubah.'));
+        }
+        redirect('penggajian/absensi?periode=' . $periode . '&pin=' . $pin . '#harian');
     }
 
     public function kaitkan_pin()

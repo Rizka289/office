@@ -11,6 +11,11 @@
  *   Telat  = menit masuk lewat jam masuk (kalau lebih dari toleransi)
  *   Lembur = jam penuh setelah jam pulang (hanya kalau scan >= 2x hari itu)
  *   Alpa   = hari kerja (selain hari libur, s/d hari ini) - hari hadir
+ *   Lembur dicegah dari akal-akalan (pulang telat tanpa kerja):
+ *     - batas maksimal jam lembur per hari (lembur_maks_jam, 0 = tanpa batas)
+ *     - "lembur harus disetujui": hanya jam yang disetujui HRD (hrd_lembur_setuju) yang dibayar,
+ *       dibayar = yang lebih kecil antara jam di finger dan jam yang disetujui
+ *     - tanda peringatan kalau lembur (menurut finger) sangat sering
  *   Hari libur: hrd_karyawan.hari_libur (khusus per karyawan); NULL = ikut aturan umum
  * Kalau di bulan itu belum ada data finger sama sekali, absensi tidak dihitung (tidak ada potongan).
  *
@@ -60,6 +65,23 @@ class Absensi_fp_model extends CI_Model
             PRIMARY KEY (`id`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $this->db->query("INSERT IGNORE INTO hrd_absensi_aturan (id) VALUES (1)");
+        if (!$this->db->field_exists('lembur_wajib_setuju', 'hrd_absensi_aturan')) {
+            $this->db->query("ALTER TABLE hrd_absensi_aturan
+                ADD COLUMN `lembur_wajib_setuju` TINYINT(1) NOT NULL DEFAULT 1,
+                ADD COLUMN `lembur_maks_jam` INT NOT NULL DEFAULT 3 COMMENT 'maks jam lembur per hari, 0 = tanpa batas',
+                ADD COLUMN `peringatan_hari_lembur` INT NOT NULL DEFAULT 10 COMMENT 'tandai kalau hari lembur sebulan >= ini, 0 = mati'");
+        }
+        $this->db->query("CREATE TABLE IF NOT EXISTS `hrd_lembur_setuju` (
+            `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            `pin` VARCHAR(20) NOT NULL,
+            `tanggal` DATE NOT NULL,
+            `jam_setuju` INT NOT NULL DEFAULT 0 COMMENT '0 = ditolak',
+            `keterangan` VARCHAR(255) NULL COMMENT 'kerja apa saat lembur',
+            `disetujui_oleh` INT UNSIGNED NULL,
+            `updated_at` DATETIME NULL,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uk_lembur_setuju` (`pin`, `tanggal`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         if ($this->db->table_exists('hrd_karyawan') && !$this->db->field_exists('pin_fp', 'hrd_karyawan')) {
             $this->db->query("ALTER TABLE hrd_karyawan ADD COLUMN `pin_fp` VARCHAR(20) NULL COMMENT 'PIN di mesin fingerprint' AFTER `id_user`,
                 ADD UNIQUE KEY `uk_karyawan_pin_fp` (`pin_fp`)");
@@ -384,6 +406,9 @@ class Absensi_fp_model extends CI_Model
         $hanya_pulang = (int) $h->n < 2 && $masuk >= ($jm + $jp) / 2;
         $telat  = (!$hanya_pulang && ($masuk - $jm) > (int) $a->toleransi_menit) ? $masuk - $jm : 0;
         $lembur = ((int) $h->n >= 2 && $pulang > $jp) ? (int) floor(($pulang - $jp) / 60) : 0;
+        if ((int) $a->lembur_maks_jam > 0) {
+            $lembur = min($lembur, (int) $a->lembur_maks_jam);
+        }
         return array($telat, $lembur, $hanya_pulang);
     }
 
@@ -400,16 +425,31 @@ class Absensi_fp_model extends CI_Model
         $a = $this->aturan();
         $per_pin = array();
         $sampai = null; // tanggal scan terakhir di bulan itu
+        $setuju = (int) $a->lembur_wajib_setuju === 1 ? $this->setuju_periode($periode) : null;
         foreach ($harian as $h) {
             if (!isset($per_pin[$h->pin])) {
-                $per_pin[$h->pin] = array('hadir' => 0, 'tanggal' => array(), 'telat_menit' => 0, 'lembur_jam' => 0, 'scan_1x' => 0);
+                $per_pin[$h->pin] = array('hadir' => 0, 'tanggal' => array(), 'telat_menit' => 0, 'lembur_jam' => 0, 'scan_1x' => 0,
+                    'lembur_finger' => 0, 'hari_lembur' => 0, 'belum' => 0);
             }
             list($telat, $lembur) = $this->hitung_hari($h, $a);
             $per_pin[$h->pin]['hadir']++;
             $per_pin[$h->pin]['tanggal'][] = $h->tanggal;
             $sampai = max((string) $sampai, $h->tanggal);
             $per_pin[$h->pin]['telat_menit'] += $telat;
-            $per_pin[$h->pin]['lembur_jam']  += $lembur;
+            // lembur yang DIBAYAR: wajib disetujui -> min(jam finger, jam disetujui); belum diputuskan = 0
+            $dibayar = $lembur;
+            if ($setuju !== null && $lembur > 0) {
+                $key = $h->pin . '|' . $h->tanggal;
+                if (isset($setuju[$key])) {
+                    $dibayar = min($lembur, (int) $setuju[$key]->jam_setuju);
+                } else {
+                    $dibayar = 0;
+                    $per_pin[$h->pin]['belum']++;
+                }
+            }
+            $per_pin[$h->pin]['lembur_jam']    += $dibayar;
+            $per_pin[$h->pin]['lembur_finger'] += $lembur;
+            $per_pin[$h->pin]['hari_lembur']   += $lembur > 0 ? 1 : 0;
             if ((int) $h->n < 2) {
                 $per_pin[$h->pin]['scan_1x']++;
             }
@@ -446,6 +486,38 @@ class Absensi_fp_model extends CI_Model
             'upah_lembur'    => round($r['lembur_jam'] * (float) $a->lembur_per_jam, 2),
             'potongan_absen' => round($r['telat_menit'] * (float) $a->potongan_per_menit + $alpa * (float) $a->potongan_per_hari_alpa, 2),
         );
+    }
+
+    // ================= PERSETUJUAN LEMBUR =================
+
+    // [ "pin|tanggal" => row ]
+    public function setuju_periode($periode, $pin = null)
+    {
+        $dari = $periode . '-01';
+        $this->db->where('tanggal >=', $dari)->where('tanggal <=', date('Y-m-t', strtotime($dari)));
+        if ($pin !== null) {
+            $this->db->where('pin', $pin);
+        }
+        $out = array();
+        foreach ($this->db->get('hrd_lembur_setuju')->result() as $r) {
+            $out[$r->pin . '|' . $r->tanggal] = $r;
+        }
+        return $out;
+    }
+
+    // jam kosong ('') = belum diputuskan (hapus catatan); angka (termasuk 0 = tolak) = simpan
+    public function simpan_setuju($pin, $tanggal, $jam, $keterangan, $id_user)
+    {
+        $this->_cache = array();
+        if ($jam === '' || $jam === null) {
+            return $this->db->where(array('pin' => $pin, 'tanggal' => $tanggal))->delete('hrd_lembur_setuju');
+        }
+        $this->db->query('INSERT INTO hrd_lembur_setuju (pin, tanggal, jam_setuju, keterangan, disetujui_oleh, updated_at)
+            VALUES (?, ?, ?, ?, ?, NOW())
+            ON DUPLICATE KEY UPDATE jam_setuju = VALUES(jam_setuju), keterangan = VALUES(keterangan),
+                disetujui_oleh = VALUES(disetujui_oleh), updated_at = NOW()',
+            array($pin, $tanggal, max(0, min(24, (int) $jam)), $keterangan !== '' ? $keterangan : null, (int) $id_user ?: null));
+        return true;
     }
 
     // ================= DATA UNTUK HALAMAN =================

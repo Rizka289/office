@@ -4,7 +4,7 @@ $ada_pemilik = !empty($ada_pemilik);
 $sales_list  = isset($sales_list) ? $sales_list : array();
 $tampil_pemilik = !$is_sales && $ada_pemilik;   // kolom & pilihan "Diinput oleh" hanya untuk admin
 $is_super = ($this->session->userdata('role') === 'super_admin');
-$jml_kolom   = $tampil_pemilik ? 6 : 5;
+$jml_kolom   = $tampil_pemilik ? 7 : 6;
 // Pilihan pemilik (admin): kosong = saya sendiri
 $opsi_pemilik = function ($kosong) use ($sales_list) {
     $h = '<option value="">' . html_escape($kosong) . '</option>';
@@ -83,6 +83,7 @@ $opsi_pemilik = function ($kosong) use ($sales_list) {
                     <th><?= translate('nama') ?></th>
                     <th><?= translate('kontak') ?></th>
                     <th><?= translate('alamat') ?></th>
+                    <th>Tanggal</th>
                     <?php if ($tampil_pemilik): ?><th>Diinput oleh</th><?php endif; ?>
                     <th class="text-center"><?= translate('aksi') ?></th>
                 </tr>
@@ -276,6 +277,14 @@ $opsi_pemilik = function ($kosong) use ($sales_list) {
             return false;
         }
 
+        // Format tanggal dari database (created_at) -> contoh: 09 Des 2026
+        function formatTanggal(s) {
+            if (!s) { return '-'; }
+            var d = new Date(String(s).replace(' ', 'T'));
+            if (isNaN(d)) { return escapeHtml(s); }
+            return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+        }
+
         // Render baris tabel dari data JSON
         function renderRows(rows, page, perPage) {
             var $tbody = $('#customerTableBody');
@@ -295,6 +304,7 @@ $opsi_pemilik = function ($kosong) use ($sales_list) {
                     '<td class="fw-semibold">' + escapeHtml(cus.nama) + '</td>' +
                     '<td>' + escapeHtml(cus.kontak) + '</td>' +
                     '<td>' + escapeHtml(cus.alamat) + '</td>' +
+                    '<td>' + formatTanggal(cus.created_at) + '</td>' +
                     (tampilPemilik ? '<td>' + (cus.nama_pemilik ? escapeHtml(cus.nama_pemilik) : '<span class="text-muted">-</span>') + '</td>' : '') +
                     '<td class="text-center">' +
                     '<button class="btn btn-sm btn-outline-warning btn-edit" data-id="' + cus.id + '" title="<?= tj('update') ?>"><i class="bi bi-pencil"></i></button> ' +

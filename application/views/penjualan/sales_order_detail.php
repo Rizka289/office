@@ -425,6 +425,16 @@ $bisa_ubah  = !in_array($h->status, array('batal', 'selesai'), true);
           <button type="submit" class="btn btn-outline-light btn-sm"><i class="bi bi-x-circle me-1"></i><?= translate('btn_batal') ?></button>
           <?= form_close() ?>
         <?php endif; ?>
+        <?php if (in_array((string) $this->session->userdata('role'), array('super_admin', 'atasan'), true)): ?>
+          <?php if ($h->status !== 'batal' && $h->status !== 'draft' && !$konsinyasi && (float) $total_kirim > 0): ?>
+            <a href="<?= site_url('so_retur/pilih/' . (int) $h->id) ?>" class="btn btn-outline-light btn-sm"><i class="bi bi-arrow-return-left me-1"></i><?= translate_or('srt_judul', 'Retur barang') ?></a>
+          <?php endif; ?>
+          <?php if (!$bisa_batal && in_array($h->status, array('confirmed', 'produksi', 'terkirim'), true)): ?>
+            <a href="<?= site_url('so_batal/form/' . (int) $h->id) ?>" class="btn btn-outline-light btn-sm"><i class="bi bi-x-octagon me-1"></i><?= translate_or('sob_judul', 'Customer tidak jadi beli') ?></a>
+          <?php elseif ($h->status === 'batal'): ?>
+            <a href="<?= site_url('so_batal/form/' . (int) $h->id) ?>" class="btn btn-outline-light btn-sm"><i class="bi bi-journal-text me-1"></i><?= translate_or('sob_catatan', 'Catatan pembatalan') ?></a>
+          <?php endif; ?>
+        <?php endif; ?>
         <?php if ($bisa_ubah): ?>
           <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modal_ubah_info">
             <i class="bi bi-pencil-square me-1"></i><?= translate('update'); ?>

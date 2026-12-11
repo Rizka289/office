@@ -7,7 +7,7 @@ class Kategori_barang extends MY_Controller
     public function __construct()
     {
         parent::__construct();
-        $this->requireRole('super_admin'); // hanya super admin yang boleh akses seluruh method di sini
+        $this->requireRole(['super_admin','staff_purchasing']); // hanya super admin yang boleh akses seluruh method di sini
         $this->load->model('Kategori_barang_model');
         $this->load->helper('url');
     }

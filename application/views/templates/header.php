@@ -351,28 +351,28 @@
             'key'   => 'produk',
             'label' => translate('master_produk'),
             'icon'  => 'bi bi-clipboard-check-fill',
-            'roles' => ['super_admin'], // hanya super_admin yang lihat grup Master Data
+            'roles' => ['super_admin','staff_purchasing'], // hanya super_admin yang lihat grup Master Data
             'items' => [
                 [
                     'key'   => 'kategori',
                     'label' => translate('kategori_barang'),
                     'icon'  => 'bi-list-check',
                     'url'   => 'kategori_barang',
-                    'roles' => ['super_admin'],
+                    'roles' => ['super_admin','staff_purchasing'],
                 ],
                 [
                     'key'   => 'barang',
                     'label' => translate('master_barang'),
                     'icon'  => 'bi-list-check',
                     'url'   => 'barang',
-                    'roles' => ['super_admin'],
+                    'roles' => ['super_admin','staff_purchasing'],
                 ],
                 [
                     'key'   => 'location',
                     'label' => translate('app_rak'),
                     'icon'  => 'bi bi-archive',
                     'url'   => 'locations',
-                    'roles' => ['super_admin'],
+                    'roles' => ['super_admin','staff_purchasing'],
                 ],
             ],
         ],

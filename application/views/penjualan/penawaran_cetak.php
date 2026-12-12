@@ -1010,16 +1010,38 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) use ($mode
         <?php if (!$mode_excel): ?><td class="sep">:</td><?php endif; ?>
         <td<?= $nilai_info; ?>><?= $mode_excel ? ': ' : ''; ?><?= html_escape($header->no_surat); ?></td>
       </tr>
+      <?php /* BARU: nama sales (user yang menginput customer), diambil dari Penawaran_model::get_penawaran_detail() */ ?>
+      <tr>
+        <td class="label" <?= $label_info ?? ''; ?>>Sales / 销售</td>
+        <?php if (!$mode_excel): ?><td class="sep">:</td><?php endif; ?>
+        <td<?= $nilai_info; ?>><?= $mode_excel ? ': ' : ''; ?><?= !empty($header->nama_sales) ? html_escape($header->nama_sales) : '-'; ?></td>
+      </tr>
       <?php if (($header->jenis_penjualan ?? 'biasa') === 'konsinyasi'): ?>
+        <?php $masa_k = !empty($header->masa_konsinyasi) ? (int) $header->masa_konsinyasi : '-'; ?>
         <tr>
           <td class="label" <?= $label_info ?? ''; ?>>Sifat / 性质</td>
           <?php if (!$mode_excel): ?><td class="sep">:</td><?php endif; ?>
-          <td<?= $nilai_info; ?>><?= $mode_excel ? ': ' : ''; ?><strong>Konsinyasi (titip jual) - Masa Konsyinasi <?= $header->masa_konsinyasi ?> hari </strong> &mdash; hanya barang yang terjual yang ditagihkan sesuai harga ini; barang yang tidak terjual ditarik kembali.</td>
+          <td<?= $nilai_info; ?>><?= $mode_excel ? ': ' : ''; ?><strong>Konsinyasi (titip jual) / 寄售</strong> &mdash; hanya barang yang terjual yang ditagihkan sesuai harga ini; barang yang tidak terjual ditarik kembali.</td>
         </tr>
         <tr>
           <td class="label" <?= $label_info ?? ''; ?>>Waktu / 时间</td>
           <?php if (!$mode_excel): ?><td class="sep">:</td><?php endif; ?>
-          <td<?= $nilai_info; ?>><?= $mode_excel ? ': ' : ''; ?><strong>Masa Konsyinasi <?= $header->masa_konsinyasi ?> hari </strong> </td>
+          <td<?= $nilai_info; ?>><?= $mode_excel ? ': ' : ''; ?><strong>Masa Konsinyasi <?= $masa_k; ?> hari</strong></td>
+        </tr>
+      <?php endif; ?>
+      <?php
+      // BARU: Sifat untuk jenis penjualan Toko / Distributor / Pengecer
+      $label_jenis = [
+        'toko'        => 'Toko / 商店',
+        'distributor' => 'Distributor / 经销商',
+        'pengecer'    => 'Pengecer / 零售商',
+      ][$header->jenis_penjualan ?? ''] ?? null;
+      ?>
+      <?php if ($label_jenis !== null): ?>
+        <tr>
+          <td class="label" <?= $label_info ?? ''; ?>>Sifat / 性质</td>
+          <?php if (!$mode_excel): ?><td class="sep">:</td><?php endif; ?>
+          <td<?= $nilai_info; ?>><?= $mode_excel ? ': ' : ''; ?><strong><?= $label_jenis; ?></strong></td>
         </tr>
       <?php endif; ?>
       <tr>
@@ -1545,8 +1567,6 @@ $render_spek = function ($kolom_list, $grp, $label_nama, $tampil_ket) use ($mode
       $teks_biaya = 'Harga yang ditawarkan belum termasuk biaya pemasangan dan pengiriman / 所报价格不包含安装和运费。';
     }
 
-    //masa konsyinasi
-   
     // Hanya rekening tujuan yang berbeda antara penawaran ber-PPN dan tanpa PPN
     $teks_bank = $is_ppn_exist
       ? 'Pembayaran transfer ke Bank Mandiri 1360077787882 atas nama PT OUPAI PINTU JENDELA INDONESIA.'

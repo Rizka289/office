@@ -297,7 +297,7 @@ if ($is_edit && !empty($items_edit)) {
 
   <script id="dataCustomer" type="application/json">
     <?= json_encode(array_map(function ($c) {
-      return ['id' => (int) $c['id'], 'nama' => (string) $c['nama']];
+      return ['id' => (int) $c['id'], 'nama' => (string) $c['nama'], 'sales' => (string) ($c['sales'] ?? '')];
     }, $list_customer), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP); ?>
   </script>
 
@@ -349,9 +349,11 @@ if ($is_edit && !empty($items_edit)) {
           <?php
           $cust_id_val   = $is_edit ? (int) $pen->id_customer : 0;
           $cust_nama_val = '';
+          $cust_sales_val = '';
           foreach ($list_customer as $c) {
             if ((int) $c['id'] === $cust_id_val) {
               $cust_nama_val = $c['nama'];
+              $cust_sales_val = (string) ($c['sales'] ?? '');
               break;
             }
           }
@@ -364,6 +366,10 @@ if ($is_edit && !empty($items_edit)) {
             <div class="customer-dropdown-list d-none"></div>
           </div>
         </div>
+        <div class="col-md-4">
+          <label for="sales_nama" class="form-label">Sales</label>
+          <input type="text" id="sales_nama" class="form-control" value="<?= html_escape($cust_sales_val); ?>" placeholder="-" readonly tabindex="-1">
+        </div>
         <?php if ($this->db->field_exists('jenis_penjualan', 'penawaran')): ?>
           <?php $jenis_val = $is_edit ? ($pen->jenis_penjualan ?? 'biasa') : 'biasa'; ?>
           <div class="col-md-4">
@@ -371,6 +377,9 @@ if ($is_edit && !empty($items_edit)) {
             <select id="jenis_penjualan" name="jenis_penjualan" class="form-select" <?= $pajak_lock; ?>>
               <option value="biasa" <?= $jenis_val !== 'konsinyasi' ? 'selected' : ''; ?>><?= translate('i18n_penjualan_biasa') ?></option>
               <option value="konsinyasi" <?= $jenis_val === 'konsinyasi' ? 'selected' : ''; ?>><?= translate('i18n_konsinyasi_titip_jual_sample') ?></option>
+              <option value="toko" <?= $jenis_val === 'toko' ? 'selected' : ''; ?>>Toko</option>
+              <option value="distributor" <?= $jenis_val === 'distributor' ? 'selected' : ''; ?>>Distributor</option>
+              <option value="pengecer" <?= $jenis_val === 'pengecer' ? 'selected' : ''; ?>>Pengecer</option>
             </select>
           </div>
           <?php
@@ -1562,6 +1571,7 @@ if ($is_edit && !empty($items_edit)) {
     var custInput = document.getElementById('customer_search');
     var custId = document.getElementById('id_customer');
     var custList = custInput ? custInput.parentNode.querySelector('.customer-dropdown-list') : null;
+    var salesInput = document.getElementById('sales_nama');
 
     function cariCustomer(kata) {
       kata = (kata || '').trim().toLowerCase();
@@ -1603,6 +1613,7 @@ if ($is_edit && !empty($items_edit)) {
       if (!c) return;
       custId.value = c.id;
       custInput.value = c.nama;
+      if (salesInput) salesInput.value = c.sales || '';
       tutupDropdownCustomer();
     }
 
@@ -1612,6 +1623,7 @@ if ($is_edit && !empty($items_edit)) {
       });
       custInput.addEventListener('input', function() {
         custId.value = '';
+        if (salesInput) salesInput.value = '';
         tampilkanCustomer(cariCustomer(custInput.value));
       });
       custList.addEventListener('click', function(e) {

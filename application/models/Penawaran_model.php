@@ -136,21 +136,30 @@ class Penawaran_model extends CI_Model
 
 
     // Header + item lengkap 1 penawaran, untuk halaman detail & cetak.
-    // Catatan: kolom customer.alamat / customer.telepon dan users.nama
-    // adalah asumsi nama kolom umum — sesuaikan dengan skema tabel
-    // `customer` dan `users` yang sebenarnya kalau namanya berbeda.
+    // nama_sales = nama user yang menginput customer (sama seperti field Sales
+    // di form penawaran), dipakai untuk cetak & Excel.
     public function get_penawaran_detail($id)
     {
-        $this->db->select('
+        // Sales = user yang menginput customer
+        $kolom_user = $this->_kolom_user_customer();
+        $select_sales = ($kolom_user !== null)
+            ? "COALESCE(sl.nama, '') AS nama_sales"
+            : "'' AS nama_sales";
+
+        $this->db->select("
             pen.*,
             cus.nama    AS customer,
             cus.alamat  AS customer_alamat,
-            cus.kontak AS customer_telepon,
-            u.nama      AS dibuat_oleh
-        ');
+            cus.kontak  AS customer_telepon,
+            u.nama      AS dibuat_oleh,
+            $select_sales
+        ", FALSE);
         $this->db->from('penawaran pen');
         $this->db->join('customer cus', 'cus.id = pen.id_customer', 'left');
         $this->db->join('users u', 'u.id = pen.id_user', 'left');
+        if ($kolom_user !== null) {
+            $this->db->join('users sl', 'sl.id = cus.' . $kolom_user, 'left');
+        }
         $this->db->where('pen.id', $id);
         $header = $this->db->get()->row();
 
@@ -214,11 +223,38 @@ class Penawaran_model extends CI_Model
 
     // Daftar customer untuk dropdown di form tambah penawaran.
     // Catatan: nama kolom diasumsikan `id` dan `nama` — sesuaikan kalau beda.
+    // Tiap customer membawa nama SALES = nama user yang menginput customer tsb
+    // (diambil dari tabel users lewat kolom user penginput di tabel customer).
     public function get_all_customer()
     {
-        $this->db->select('id, nama');
-        $this->db->order_by('nama', 'ASC');
-        return $this->db->get('customer')->result_array();
+        $kolom_user = $this->_kolom_user_customer();
+
+        if ($kolom_user === null) {
+            $this->db->select("id, nama, '' AS sales", FALSE);
+            $this->db->order_by('nama', 'ASC');
+            return $this->db->get('customer')->result_array();
+        }
+
+        $this->db->select('c.id, c.nama, COALESCE(u.nama, \'\') AS sales', FALSE);
+        $this->db->from('customer c');
+        $this->db->join('users u', 'u.id = c.' . $kolom_user, 'left');
+        $this->db->order_by('c.nama', 'ASC');
+        return $this->db->get()->result_array();
+    }
+
+    // Cari nama kolom "user penginput" di tabel customer.
+    // Daftar kandidat di bawah; kalau nama kolom Anda beda, tambahkan di sini.
+    private function _kolom_user_customer()
+    {
+        $kandidat = ['id_user', 'user_id', 'id_penginput', 'created_by', 'dibuat_oleh', 'input_by', 'id_user_input'];
+        $ada = $this->db->list_fields('customer');
+        foreach ($kandidat as $k) {
+            if (in_array($k, $ada, TRUE)) {
+                return $k;
+            }
+        }
+        log_message('error', 'customer: kolom user penginput tidak ditemukan, nama sales tidak ditampilkan.');
+        return null;
     }
 
     // Daftar barang untuk dipilih sebagai item penawaran (pencarian di

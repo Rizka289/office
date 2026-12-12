@@ -402,7 +402,7 @@
                     'label' => translate_or('kms_komisi_sales', 'Komisi Sales'),
                     'icon'  => 'bi-wallet2',
                     'url'   => 'komisi/rekap',
-                    'roles' => ['super_admin', 'atasan', 'finance'],
+                    'roles' => ['super_admin', 'atasan', 'finance','staff_purchasing'],
                 ],
                 [
                     // SO berjalan: atur sumber item, buat PO / SPK / SJ

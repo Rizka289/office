@@ -89,15 +89,15 @@ if (!function_exists('get_notifikasi')) {
                       ORDER BY r.id ASC"
                 );
                 $CI->db->db_debug = $db_debug2;
-                foreach ($qh ? $qh->result() : array() as $r) {
-                    $notif_list[] = array(
+                             foreach ($qh ? $qh->result() : array() as $r) {
+                    array_unshift($notif_list, array(
                         'jenis' => 'hapus_customer',
                         'ikon'  => 'bi-trash-fill text-danger',
                         'judul' => translate('hps_menu') . ': ' . $r->nama_customer,
                         'sub'   => translate('hps_diajukan_oleh') . ' ' . ($r->nama_pengaju ?: '-'),
                         'url'   => site_url('customer'),
                         'waktu' => $r->created_at ? date('d M Y', strtotime($r->created_at)) : '',
-                    );
+                    ));
                     $notif_count['hapus_customer']++;
                 }
             }

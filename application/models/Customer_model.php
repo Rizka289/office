@@ -227,4 +227,30 @@ class Customer_model extends CI_Model
             'direview_at'    => date('Y-m-d H:i:s'),
         ]);
     }
+        // Cari customer AKTIF (belum dihapus) dengan nama sama
+    public function cari_nama_aktif($nama, $kecuali_id = 0)
+    {
+        $this->db->select('c.id, c.nama');
+        $this->db->from('customer c');
+        if ($this->ada_kolom_pemilik()) {
+            $this->db->select('u.nama AS nama_pemilik');
+            $this->db->join('users u', 'u.id = c.created_by', 'left');
+        }
+        $this->db->where('c.nama', $nama);
+        $this->db->where('c.is_deleted', 0);
+        if ($kecuali_id) {
+            $this->db->where('c.id !=', (int) $kecuali_id);
+        }
+        return $this->db->get()->row();
+    }
+
+    // Customer yang sudah dihapus: ubah namanya supaya nama aslinya bebas dipakai lagi
+    public function bebaskan_nama_terhapus($nama)
+    {
+        $rows = $this->db->select('id, nama')->where('nama', $nama)->where('is_deleted', 1)->get('customer')->result();
+        foreach ($rows as $r) {
+            $baru = mb_substr($r->nama, 0, 70) . ' [dihapus #' . $r->id . ']';
+            $this->db->where('id', $r->id)->update('customer', array('nama' => $baru));
+        }
+    }
 }

@@ -173,11 +173,12 @@ class Customer extends MY_Controller
             $this->jsonResponse(['status' => false, 'message' => 'Kolom pemilik customer belum dibuat. Hubungi admin (jalankan customer_sales.sql).']);
             return;
         }
-        $sama = $this->Customer_model->cari_nama_sama($nama);
+               $sama = $this->Customer_model->cari_nama_aktif($nama);
         if ($sama) {
             $this->jsonResponse(['status' => false, 'message' => $this->_pesan_nama_sama($sama)]);
             return;
         }
+        $this->Customer_model->bebaskan_nama_terhapus($nama);
 
         $data = array(
             'nama'       => $nama,
@@ -226,11 +227,12 @@ class Customer extends MY_Controller
             $this->jsonResponse(['status' => false, 'message' => translate('i18n_data_tidak_ditemukan_2')]);
             return;
         }
-        $sama = $this->Customer_model->cari_nama_sama($nama, $id);
+               $sama = $this->Customer_model->cari_nama_aktif($nama, $id);
         if ($sama) {
             $this->jsonResponse(['status' => false, 'message' => $this->_pesan_nama_sama($sama)]);
             return;
         }
+        $this->Customer_model->bebaskan_nama_terhapus($nama);
 
         $data = array(
             'nama'   => $nama,

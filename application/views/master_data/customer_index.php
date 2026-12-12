@@ -4,7 +4,7 @@ $ada_pemilik = !empty($ada_pemilik);
 $sales_list  = isset($sales_list) ? $sales_list : array();
 $tampil_pemilik = !$is_sales && $ada_pemilik;   // kolom & pilihan "Diinput oleh" hanya untuk admin
 $is_super = ($this->session->userdata('role') === 'super_admin');
-$jml_kolom   = $tampil_pemilik ? 6 : 5;
+$jml_kolom   = $tampil_pemilik ? 7 : 6;
 // Pilihan pemilik (admin): kosong = saya sendiri
 $opsi_pemilik = function ($kosong) use ($sales_list) {
     $h = '<option value="">' . html_escape($kosong) . '</option>';
@@ -62,11 +62,11 @@ $opsi_pemilik = function ($kosong) use ($sales_list) {
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-white"><i class="bi bi-person-badge"></i></span>
                     <select id="filterPemilik" class="form-select">
-                        <option value="">Semua (diinput oleh siapa pun)</option>
+                        <option value=""><?= translate_or('cus_semua_input', 'Semua (diinput oleh siapa pun)') ?></option>
                         <?php foreach ($sales_list as $u): ?>
                             <option value="<?= (int) $u->id ?>"><?= html_escape($u->nama) ?></option>
                         <?php endforeach; ?>
-                        <option value="0">Belum ada pemilik</option>
+                        <option value="0"><?= translate_or('cus_belum_ada_pemilik', 'Belum ada pemilik') ?></option>
                     </select>
                 </div>
             </div>
@@ -83,7 +83,8 @@ $opsi_pemilik = function ($kosong) use ($sales_list) {
                     <th><?= translate('nama') ?></th>
                     <th><?= translate('kontak') ?></th>
                     <th><?= translate('alamat') ?></th>
-                    <?php if ($tampil_pemilik): ?><th>Diinput oleh</th><?php endif; ?>
+                    <th><?= translate_or('cus_tanggal', 'Tanggal') ?></th>
+                    <?php if ($tampil_pemilik): ?><th><?= translate_or('cus_diinput_oleh', 'Diinput oleh') ?></th><?php endif; ?>
                     <th class="text-center"><?= translate('aksi') ?></th>
                 </tr>
             </thead>
@@ -192,11 +193,11 @@ $opsi_pemilik = function ($kosong) use ($sales_list) {
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <p class="mb-2">Sales mengajukan penghapusan customer:</p>
+                <p class="mb-2"><?= translate_or('hps_sales_mengajukan', 'Sales mengajukan penghapusan customer:') ?></p>
                 <p class="fw-bold fs-5 mb-3" id="hapusNamaCustomer"></p>
                 <input type="hidden" id="hapusReqId">
                 <div class="mb-2">
-                    <label class="form-label small fw-bold"><?= translate('hps_alasan_tolak') ?> <span class="text-muted fw-normal">(<?= translate('i18n_opsional_2') ?>, diisi kalau ditolak)</span></label>
+                    <label class="form-label small fw-bold"><?= translate('hps_alasan_tolak') ?> <span class="text-muted fw-normal">(<?= translate('i18n_opsional_2') ?>, <?= translate_or('hps_diisi_kalau_ditolak', 'diisi kalau ditolak') ?>)</span></label>
                     <input type="text" id="hapusCatatan" class="form-control form-control-sm" maxlength="255">
                 </div>
             </div>
@@ -276,6 +277,14 @@ $opsi_pemilik = function ($kosong) use ($sales_list) {
             return false;
         }
 
+        // Format tanggal dari database (created_at) -> contoh: 09 Des 2026
+        function formatTanggal(s) {
+            if (!s) { return '-'; }
+            var d = new Date(String(s).replace(' ', 'T'));
+            if (isNaN(d)) { return escapeHtml(s); }
+            return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+        }
+
         // Render baris tabel dari data JSON
         function renderRows(rows, page, perPage) {
             var $tbody = $('#customerTableBody');
@@ -295,12 +304,13 @@ $opsi_pemilik = function ($kosong) use ($sales_list) {
                     '<td class="fw-semibold">' + escapeHtml(cus.nama) + '</td>' +
                     '<td>' + escapeHtml(cus.kontak) + '</td>' +
                     '<td>' + escapeHtml(cus.alamat) + '</td>' +
+                    '<td>' + formatTanggal(cus.created_at) + '</td>' +
                     (tampilPemilik ? '<td>' + (cus.nama_pemilik ? escapeHtml(cus.nama_pemilik) : '<span class="text-muted">-</span>') + '</td>' : '') +
                     '<td class="text-center">' +
                     '<button class="btn btn-sm btn-outline-warning btn-edit" data-id="' + cus.id + '" title="<?= tj('update') ?>"><i class="bi bi-pencil"></i></button> ' +
                     '<button class="btn btn-sm btn-outline-danger btn-delete" data-id="' + cus.id + '" data-nama="' + escapeHtml(cus.nama) + '" title="<?= tj('hapus') ?>"><i class="bi bi-trash"></i></button>' +
                     (isSuper && cus.id_pengajuan_hapus
-                        ? ' <button class="btn btn-sm btn-outline-primary btn-lihat-hapus" data-req="' + cus.id_pengajuan_hapus + '" data-nama="' + escapeHtml(cus.nama) + '" title="Lihat pengajuan hapus"><i class="bi bi-eye"></i></button>'
+                        ? ' <button class="btn btn-sm btn-outline-primary btn-lihat-hapus" data-req="' + cus.id_pengajuan_hapus + '" data-nama="' + escapeHtml(cus.nama) + '" title="<?= tj('hps_lihat') ?>"><i class="bi bi-eye"></i></button>'
                         : '') +
                     
                     '</td>' +

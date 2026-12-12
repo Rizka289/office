@@ -6,7 +6,11 @@ class Barang extends MY_Controller
     public function __construct()
     {
         parent::__construct();
+<<<<<<< HEAD
         $this->requireRole(['super_admin','staff_purchasing']);
+=======
+        $this->requireRole(['super_admin', 'staff_purchasing']);
+>>>>>>> fitur-view-customer
         $this->load->model('Barang_model');
         $this->load->model('Kategori_barang_model');
         $this->load->helper('url');

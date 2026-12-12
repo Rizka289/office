@@ -377,22 +377,6 @@
             ],
         ],
         [
-            'key'   => 'barang',
-            'label' => translate('master_barang'),
-            'icon'  => 'bi-list-check',
-            'url'   => 'barang',
-            'roles' => ['super_admin', 'staff_purchasing'],
-        ],
-        [
-            'key'   => 'location',
-            'label' => translate('app_rak'),
-            'icon'  => 'bi bi-archive',
-            'url'   => 'locations',
-            'roles' => ['super_admin', 'staff_purchasing'],
-        ],
-    ],
-],
-        [
             'key'   => 'penjualan',
             'label' => translate('penjualan'),
             'icon'  => 'bi bi-cart3',

@@ -23,7 +23,7 @@ class Penawaran extends MY_Controller
     {
         parent::__construct();
         // purchasing = admin penawaran; atasan ikut melihat & approve penawaran
-        $this->requireRole(['super_admin', 'atasan', 'staff_purchasing']);
+        $this->requireRole(['super_admin', 'atasan', 'staff_purchasing','finance']);
         $this->load->model('Penawaran_model');
         $this->load->helper('url');
     }
@@ -1025,7 +1025,12 @@ class Penawaran extends MY_Controller
 
         $tanggal     = $this->input->post('tanggal', TRUE) ?: $penawaran['header']->tanggal;
         $id_customer = (int) $this->input->post('id_customer') ?: $penawaran['header']->id_customer;
+        // Catatan boleh diubah user (termasuk dikosongkan). Kalau field tidak terkirim sama sekali,
+        // pertahankan catatan lama supaya tidak terhapus.
         $catatan     = $this->input->post('catatan', TRUE);
+        if ($catatan === null) {
+            $catatan = $penawaran['header']->catatan;
+        }
 
         $tipe          = (($penawaran['header']->tipe ?? 'rumus') === 'manual') ? 'manual' : 'rumus';
         $foto_sebelum  = $this->Penawaran_model->get_foto_list($id);

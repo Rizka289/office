@@ -38,14 +38,14 @@ if (!isset($grup[0])) {
             <input class="form-check-input" type="radio" name="dasar_komisi" id="dsr1" value="dibayar" <?= $dasar === 'dibayar' ? 'checked' : ''; ?>>
             <label class="form-check-label" for="dsr1">
               <b><?= translate_or('kms_opsi_dibayar', 'Dari uang yang sudah dibayar') ?></b>
-              <div class="text-muted small"><?= translate_or('kms_opsi_dibayar_ket', 'Komisi baru dihitung saat customer membayar (DP / pelunasan). Lebih aman dari piutang macet.') ?></div>
+              <div class="text-muted small"><?= translate_or('kms_opsi_dibayar_ket_dpp', 'Komisi baru dihitung saat customer membayar (DP / pelunasan), hanya bagian penjualannya (tanpa PPN). Lebih aman dari piutang macet.') ?></div>
             </label>
           </div>
           <div class="form-check mb-2">
             <input class="form-check-input" type="radio" name="dasar_komisi" id="dsr2" value="omzet" <?= $dasar === 'omzet' ? 'checked' : ''; ?>>
             <label class="form-check-label" for="dsr2">
-              <b><?= translate_or('kms_opsi_omzet', 'Dari nilai SO (penjualan)') ?></b>
-              <div class="text-muted small"><?= translate_or('kms_opsi_omzet_ket', 'Komisi dihitung dari nilai SO yang dibuat, walaupun belum dibayar.') ?></div>
+              <b><?= translate_or('kms_opsi_omzet_dpp', 'Dari nilai penjualan SO (tanpa PPN)') ?></b>
+              <div class="text-muted small"><?= translate_or('kms_opsi_omzet_ket_dpp', 'Komisi dihitung dari nilai penjualan SO yang dibuat (tanpa PPN), walaupun belum dibayar.') ?></div>
             </label>
           </div>
           <button type="submit" class="btn btn-success btn-sm"><i class="bi bi-save me-1"></i><?= translate_or('kms_simpan', 'Simpan') ?></button>
@@ -67,7 +67,7 @@ if (!isset($grup[0])) {
           </div>
           <div class="row g-2 mb-2">
             <div class="col-7">
-              <label class="form-label small text-muted mb-1"><?= translate_or('kms_min_penjualan', 'Penjualan minimal / bulan (Rp)') ?></label>
+              <label class="form-label small text-muted mb-1"><?= translate_or('kms_min_penjualan_dpp', 'Penjualan minimal / bulan (Rp, tanpa PPN)') ?></label>
               <input type="text" inputmode="numeric" name="min_penjualan" class="form-control" placeholder="0" required>
             </div>
             <div class="col-5">
@@ -79,7 +79,7 @@ if (!isset($grup[0])) {
         <?= form_close(); ?>
         <div class="text-muted small mt-3">
           <i class="bi bi-lightbulb me-1"></i>
-          <?= translate_or('kms_contoh', 'Contoh: ≥ Rp 0 → 1%, ≥ Rp 50.000.000 → 2%, ≥ Rp 100.000.000 → 3%. Kalau penjualan bulan itu Rp 70 jt, berlaku 2% untuk seluruh dasar komisi bulan itu. Kalau tingkat terendah bukan Rp 0, sales di bawah target tidak dapat komisi. Aturan khusus menggantikan aturan umum untuk sales tersebut.') ?>
+          <?= translate_or('kms_contoh_dpp', 'Penjualan = nilai barang tanpa PPN. Contoh: ≥ Rp 0 → 1%, ≥ Rp 50.000.000 → 2%, ≥ Rp 100.000.000 → 3%. Kalau penjualan bulan itu Rp 70 jt, berlaku 2% untuk seluruh dasar komisi bulan itu. Kalau tingkat terendah bukan Rp 0, sales di bawah target tidak dapat komisi. Aturan khusus menggantikan aturan umum untuk sales tersebut.') ?>
         </div>
       </div>
     </div>
@@ -91,7 +91,7 @@ if (!isset($grup[0])) {
           <div class="table-responsive">
             <table class="table mb-0 align-middle">
               <thead><tr>
-                <th><?= translate_or('kms_min_penjualan', 'Penjualan minimal / bulan') ?></th>
+                <th><?= translate_or('kms_min_penjualan_tbl_dpp', 'Penjualan minimal / bulan (tanpa PPN)') ?></th>
                 <th class="text-center"><?= translate_or('kms_komisi_persen', 'Komisi (%)') ?></th>
                 <th class="text-center" style="width:10%"><?= translate('aksi') ?></th>
               </tr></thead>

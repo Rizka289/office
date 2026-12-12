@@ -348,34 +348,34 @@
         ],
 
         [
-    'key'   => 'produk',
-    'label' => translate('master_produk'),
-    'icon'  => 'bi bi-clipboard-check-fill',
-    'roles' => ['super_admin', 'staff_purchasing'],
-    'items' => [
-        [
-            'key'   => 'kategori',
-            'label' => translate('kategori_barang'),
-            'icon'  => 'bi-list-check',
-            'url'   => 'kategori_barang',
-            'roles' => ['super_admin', 'staff_purchasing'],
+            'key'   => 'produk',
+            'label' => translate('master_produk'),
+            'icon'  => 'bi bi-clipboard-check-fill',
+            'roles' => ['super_admin','staff_purchasing'], // hanya super_admin yang lihat grup Master Data
+            'items' => [
+                [
+                    'key'   => 'kategori',
+                    'label' => translate('kategori_barang'),
+                    'icon'  => 'bi-list-check',
+                    'url'   => 'kategori_barang',
+                    'roles' => ['super_admin','staff_purchasing'],
+                ],
+                [
+                    'key'   => 'barang',
+                    'label' => translate('master_barang'),
+                    'icon'  => 'bi-list-check',
+                    'url'   => 'barang',
+                    'roles' => ['super_admin','staff_purchasing'],
+                ],
+                [
+                    'key'   => 'location',
+                    'label' => translate('app_rak'),
+                    'icon'  => 'bi bi-archive',
+                    'url'   => 'locations',
+                    'roles' => ['super_admin','staff_purchasing'],
+                ],
+            ],
         ],
-        [
-            'key'   => 'barang',
-            'label' => translate('master_barang'),
-            'icon'  => 'bi-list-check',
-            'url'   => 'barang',
-            'roles' => ['super_admin', 'staff_purchasing'],
-        ],
-        [
-            'key'   => 'location',
-            'label' => translate('app_rak'),
-            'icon'  => 'bi bi-archive',
-            'url'   => 'locations',
-            'roles' => ['super_admin', 'staff_purchasing'],
-        ],
-    ],
-],
         [
             'key'   => 'penjualan',
             'label' => translate('penjualan'),
@@ -387,7 +387,7 @@
                     'label' => translate('penawaran'),
                     'icon'  => 'bi-tags',
                     'url'   => 'penawaran',
-                    'roles' => ['super_admin', 'atasan', 'staff_purchasing'],
+                    'roles' => ['super_admin', 'atasan', 'staff_purchasing','finance'],
                 ],
                 [
                     'key'   => 'sales_order',
@@ -402,7 +402,7 @@
                     'label' => translate_or('kms_komisi_sales', 'Komisi Sales'),
                     'icon'  => 'bi-wallet2',
                     'url'   => 'komisi/rekap',
-                    'roles' => ['super_admin', 'atasan', 'finance'],
+                    'roles' => ['super_admin', 'atasan', 'finance','staff_purchasing'],
                 ],
                 [
                     // SO berjalan: atur sumber item, buat PO / SPK / SJ

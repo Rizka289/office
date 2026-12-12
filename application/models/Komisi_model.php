@@ -6,6 +6,10 @@
  * Penjualan milik seorang sales = Sales Order (bukan batal) dari customer
  * yang ia input sendiri (customer.created_by = id sales).
  *
+ * NILAI PENJUALAN untuk komisi = nilai barang SAJA, tanpa PPN, tanpa PPh,
+ * tanpa ongkir & biaya pasang (lihat _sql_penjualan_so). Total tagihan SO
+ * (yang sudah berisi PPN) hanya ditampilkan sebagai informasi.
+ *
  * BAWAAN: komisi 1% dari nilai penjualan (SO) untuk semua sales
  * (dibuat otomatis sekali; bisa diubah di menu Komisi Sales > Aturan Komisi).
  *
@@ -28,6 +32,10 @@
 class Komisi_model extends CI_Model
 {
     const DASAR_VALID = array('dibayar', 'omzet');
+
+    // true = ongkir & biaya pasang juga TIDAK dihitung sebagai penjualan (hanya nilai barang).
+    // Ubah ke false kalau ongkir / biaya pasang tetap mau ikut jadi dasar komisi.
+    const KECUALIKAN_ONGKIR_PASANG = true;
 
     public function __construct()
     {
@@ -185,15 +193,46 @@ class Komisi_model extends CI_Model
 
     // ================= DATA PENJUALAN =================
 
+    // Ekspresi SQL nilai penjualan 1 SO untuk dasar komisi:
+    //   tagihan (sudah termasuk PPN, dikurangi PPh)  -  PPN  +  PPh  [-  ongkir  -  biaya pasang]
+    // Kolom yang tidak ada di tabel sales_order dilewati (dicatat di log CI).
+    private function _sql_penjualan_so($a = 'so')
+    {
+        $e  = sql_tagihan_so($a);
+        $ok = true;
+
+        if ($this->db->field_exists('ppn_nominal', 'sales_order')) {
+            $e .= " - COALESCE({$a}.ppn_nominal, 0)";
+        } else {
+            $ok = false;
+        }
+        if ($this->db->field_exists('pph_nominal', 'sales_order')) {
+            $e .= " + COALESCE({$a}.pph_nominal, 0)";
+        }
+        if (self::KECUALIKAN_ONGKIR_PASANG) {
+            foreach (array('biaya_ongkir', 'biaya_pasang') as $k) {
+                if ($this->db->field_exists($k, 'sales_order')) {
+                    $e .= " - COALESCE({$a}.{$k}, 0)";
+                }
+            }
+        }
+        if (!$ok) {
+            log_message('error', 'Komisi: kolom sales_order.ppn_nominal tidak ada, PPN belum bisa dikeluarkan dari nilai penjualan.');
+        }
+        return "GREATEST(0, ({$e}))";
+    }
+
     // SO milik sales pada periode (menurut tanggal SO)
     public function get_so($id_sales, $dari, $sampai)
     {
         if (!$this->ada_kolom_pemilik()) {
             return array();
         }
-        $tagihan = sql_tagihan_so('so');
+        $tagihan   = sql_tagihan_so('so');
+        $penjualan = $this->_sql_penjualan_so('so');
         $this->db->select("so.id, so.no_so, so.tanggal, so.status, c.nama AS nama_customer,
                 {$tagihan} AS tagihan,
+                {$penjualan} AS penjualan,
                 (SELECT COALESCE(SUM(sp.nominal), 0) FROM sales_order_pembayaran sp
                     WHERE sp.id_so = so.id AND sp.jenis <> 'pph') AS dibayar", false)
             ->from('sales_order so')
@@ -215,7 +254,10 @@ class Komisi_model extends CI_Model
         if (!$this->ada_kolom_pemilik()) {
             return array();
         }
-        $this->db->select('sp.id, sp.tanggal, sp.jenis, sp.nominal, so.id AS id_so, so.no_so, c.nama AS nama_customer')
+        $tagihan   = sql_tagihan_so('so');
+        $penjualan = $this->_sql_penjualan_so('so');
+        $this->db->select("sp.id, sp.tanggal, sp.jenis, sp.nominal, so.id AS id_so, so.no_so, c.nama AS nama_customer,
+                {$tagihan} AS tagihan_so, {$penjualan} AS penjualan_so", false)
             ->from('sales_order_pembayaran sp')
             ->join('sales_order so', 'so.id = sp.id_so', 'inner')
             ->join('customer c', 'c.id = so.id_customer', 'inner')
@@ -228,7 +270,16 @@ class Komisi_model extends CI_Model
         if ($sampai !== '') {
             $this->db->where('sp.tanggal <=', $sampai . ' 23:59:59');
         }
-        return $this->db->order_by('sp.tanggal', 'ASC')->order_by('sp.id', 'ASC')->get()->result();
+        $rows = $this->db->order_by('sp.tanggal', 'ASC')->order_by('sp.id', 'ASC')->get()->result();
+
+        // Uang yang masuk sudah memuat PPN. Bagian yang dihitung komisi = nominal bayar
+        // x (nilai penjualan SO / total tagihan SO), jadi PPN ikut terpotong secara proporsional.
+        foreach ($rows as $r) {
+            $tg = (float) $r->tagihan_so;
+            $pj = (float) $r->penjualan_so;
+            $r->nominal_dpp = ($tg > 0) ? round((float) $r->nominal * min(1, $pj / $tg), 2) : (float) $r->nominal;
+        }
+        return $rows;
     }
 
     // ================= HITUNG KOMISI =================
@@ -252,14 +303,15 @@ class Komisi_model extends CI_Model
 
         $bulan = array();
         $baru  = function ($b) {
-            return array('bulan' => $b, 'omzet' => 0.0, 'diterima' => 0.0, 'jml_so' => 0, 'persen' => 0.0, 'dasar' => 0.0, 'komisi' => 0.0);
+            return array('bulan' => $b, 'omzet' => 0.0, 'omzet_bruto' => 0.0, 'diterima' => 0.0, 'diterima_dpp' => 0.0, 'jml_so' => 0, 'persen' => 0.0, 'dasar' => 0.0, 'komisi' => 0.0);
         };
         foreach ($so as $r) {
             $r->bulan = substr((string) $r->tanggal, 0, 7);
             if (!isset($bulan[$r->bulan])) {
                 $bulan[$r->bulan] = $baru($r->bulan);
             }
-            $bulan[$r->bulan]['omzet'] += (float) $r->tagihan;
+            $bulan[$r->bulan]['omzet']       += (float) $r->penjualan;  // tanpa PPN -> penentu tingkat & dasar komisi
+            $bulan[$r->bulan]['omzet_bruto'] += (float) $r->tagihan;    // total tagihan (info saja)
             $bulan[$r->bulan]['jml_so']++;
         }
         foreach ($bayar as $r) {
@@ -267,7 +319,8 @@ class Komisi_model extends CI_Model
             if (!isset($bulan[$r->bulan])) {
                 $bulan[$r->bulan] = $baru($r->bulan);
             }
-            $bulan[$r->bulan]['diterima'] += (float) $r->nominal;
+            $bulan[$r->bulan]['diterima']     += (float) $r->nominal;      // uang masuk (info)
+            $bulan[$r->bulan]['diterima_dpp'] += (float) $r->nominal_dpp;  // bagian tanpa PPN
         }
         ksort($bulan);
 
@@ -275,7 +328,7 @@ class Komisi_model extends CI_Model
         foreach ($bulan as $k => $b) {
             $t                    = $this->cari_tingkat($tingkat, $b['omzet']);
             $b['persen']          = $t['persen'];
-            $b['dasar']           = $dasar === 'omzet' ? $b['omzet'] : $b['diterima'];
+            $b['dasar']           = $dasar === 'omzet' ? $b['omzet'] : $b['diterima_dpp'];
             $b['komisi']          = round($b['dasar'] * $b['persen'] / 100);
             $bulan[$k]            = $b;
             $total['omzet']      += $b['omzet'];
@@ -288,11 +341,11 @@ class Komisi_model extends CI_Model
         // Komisi per baris (pakai persen bulannya masing-masing)
         foreach ($so as $r) {
             $r->persen = $bulan[$r->bulan]['persen'];
-            $r->komisi = $dasar === 'omzet' ? round((float) $r->tagihan * $r->persen / 100) : null;
+            $r->komisi = $dasar === 'omzet' ? round((float) $r->penjualan * $r->persen / 100) : null;
         }
         foreach ($bayar as $r) {
             $r->persen = $bulan[$r->bulan]['persen'];
-            $r->komisi = $dasar === 'dibayar' ? round((float) $r->nominal * $r->persen / 100) : null;
+            $r->komisi = $dasar === 'dibayar' ? round((float) $r->nominal_dpp * $r->persen / 100) : null;
         }
 
         // Target: bulan terakhir pada periode (bulan berjalan kalau periodenya "bulan ini")

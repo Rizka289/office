@@ -412,7 +412,7 @@ if ($is_edit && !empty($items_edit)) {
         <?php endif; ?>
         <div class="col-12">
           <label for="catatan" class="form-label"><?= translate('catatan') ?></label>
-          <textarea id="catatan" name="catatan" class="form-control" rows="2" placeholder="<?= translate('p_catatan_pnwrn') ?>" <?= $hdr_lock; ?>><?= $is_edit ? html_escape($pen->catatan) : ''; ?></textarea>
+          <textarea id="catatan" name="catatan" class="form-control" rows="2" placeholder="<?= translate('p_catatan_pnwrn') ?>" <?= $pajak_lock; ?>><?= $is_edit ? html_escape($pen->catatan) : ''; ?></textarea>
         </div>
       </div>
     </div>

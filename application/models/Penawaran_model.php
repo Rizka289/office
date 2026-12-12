@@ -136,21 +136,30 @@ class Penawaran_model extends CI_Model
 
 
     // Header + item lengkap 1 penawaran, untuk halaman detail & cetak.
-    // Catatan: kolom customer.alamat / customer.telepon dan users.nama
-    // adalah asumsi nama kolom umum — sesuaikan dengan skema tabel
-    // `customer` dan `users` yang sebenarnya kalau namanya berbeda.
+    // nama_sales = nama user yang menginput customer (sama seperti field Sales
+    // di form penawaran), dipakai untuk cetak & Excel.
     public function get_penawaran_detail($id)
     {
-        $this->db->select('
+        // Sales = user yang menginput customer
+        $kolom_user = $this->_kolom_user_customer();
+        $select_sales = ($kolom_user !== null)
+            ? "COALESCE(sl.nama, '') AS nama_sales"
+            : "'' AS nama_sales";
+
+        $this->db->select("
             pen.*,
             cus.nama    AS customer,
             cus.alamat  AS customer_alamat,
-            cus.kontak AS customer_telepon,
-            u.nama      AS dibuat_oleh
-        ');
+            cus.kontak  AS customer_telepon,
+            u.nama      AS dibuat_oleh,
+            $select_sales
+        ", FALSE);
         $this->db->from('penawaran pen');
         $this->db->join('customer cus', 'cus.id = pen.id_customer', 'left');
         $this->db->join('users u', 'u.id = pen.id_user', 'left');
+        if ($kolom_user !== null) {
+            $this->db->join('users sl', 'sl.id = cus.' . $kolom_user, 'left');
+        }
         $this->db->where('pen.id', $id);
         $header = $this->db->get()->row();
 

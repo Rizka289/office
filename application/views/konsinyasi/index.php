@@ -79,7 +79,12 @@ $sisa_hari = function ($jt) {
           <?php if (!$list): ?>
             <tr><td colspan="9" class="text-center text-muted py-4"><?= translate('i18n_ksy_kosong') ?></td></tr>
           <?php endif; ?>
-          <?php foreach ($list as $so): $r = $so->r; $tl = $tahap_label[$r['tahap']] ?? array('light', $r['tahap']); ?>
+          <?php foreach ($list as $so):
+            $r  = $so->r;
+            $tl = $tahap_label[$r['tahap']] ?? array('light', $r['tahap']);
+            // Belum ada pembayaran masuk sama sekali, padahal sudah ada tagihan
+            $belum_bayar = $r['tagihan'] > 0.5 && $r['dibayar'] <= 0.5;
+          ?>
             <tr>
               <td>
                 <div class="fw-semibold"><?= html_escape($so->no_so) ?> <span class="badge text-bg-<?= $tl[0] ?> fw-normal"><?= html_escape($tl[1]) ?></span></div>
@@ -93,7 +98,18 @@ $sisa_hari = function ($jt) {
               </td>
               <td><?= $r['jt_terdekat'] ? $tgl($r['jt_terdekat']) . '<div class="small">' . $sisa_hari($r['jt_terdekat']) . '</div>' : '<span class="muted">-</span>' ?></td>
               <td class="text-end"><?= $rp($r['tagihan']) ?><div class="muted"><?= translate('i18n_ksy_dari') ?> <?= $rp($so->grand_total) ?></div></td>
-              <td class="text-end <?= $r['sisa_tagih'] > 0.5 ? 'text-danger fw-semibold' : 'text-success' ?>"><?= $r['sisa_tagih'] > 0.5 ? $rp($r['sisa_tagih']) : translate('i18n_lunas') ?></td>
+              <td class="text-end">
+                <?php if ($r['tagihan'] <= 0.5): ?>
+                  <span class="muted">-</span>
+                <?php elseif ($belum_bayar): ?>
+                  <span class="badge text-bg-danger fw-normal"><?= translate('i18n_belum_dibayar') ?></span>
+                  <div class="text-danger small"><?= $rp($r['sisa_tagih']) ?></div>
+                <?php elseif ($r['sisa_tagih'] > 0.5): ?>
+                  <span class="text-danger fw-semibold"><?= $rp($r['sisa_tagih']) ?></span>
+                <?php else: ?>
+                  <span class="text-success"><?= translate('i18n_lunas') ?></span>
+                <?php endif; ?>
+              </td>
               <td class="text-end text-nowrap">
                 <a href="<?= site_url('konsinyasi/so/' . (int) $so->id) ?>" class="btn btn-sm btn-primary"><i class="bi bi-box-seam me-1"></i><?= translate('i18n_ksy_kelola') ?></a>
               </td>

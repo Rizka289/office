@@ -51,8 +51,19 @@ $step = function ($n) { return abs($n - round($n)) < 0.0001 ? '1' : '0.01'; };
       <div class="d-flex justify-content-between"><span class="muted"><?= translate('i18n_nilai_barang_dititip') ?></span><span><?= $rp($so->grand_total) ?></span></div>
       <div class="d-flex justify-content-between"><span class="muted"><?= translate('i18n_tagihan_barang_laku') ?></span><strong><?= $rp($r['tagihan']) ?></strong></div>
       <div class="d-flex justify-content-between"><span class="muted"><?= translate('i18n_uang_diterima') ?></span><span><?= $rp($r['dibayar']) ?></span></div>
-      <div class="d-flex justify-content-between border-top mt-1 pt-1"><span class="fw-semibold"><?= translate('i18n_ksy_sisa_tagih') ?></span>
-        <strong class="<?= $r['sisa_tagih'] > 0.5 ? 'text-danger' : 'text-success' ?>"><?= $r['sisa_tagih'] > 0.5 ? $rp($r['sisa_tagih']) : translate('i18n_lunas') ?></strong></div>
+      <?php $belum_bayar = $r['tagihan'] > 0.5 && $r['dibayar'] <= 0.5; ?>
+      <div class="d-flex justify-content-between align-items-center border-top mt-1 pt-1"><span class="fw-semibold"><?= translate('i18n_ksy_sisa_tagih') ?></span>
+        <?php if ($r['tagihan'] <= 0.5): ?>
+          <span class="muted">-</span>
+        <?php elseif ($belum_bayar): ?>
+          <span>
+            <span class="badge text-bg-danger fw-normal me-1"><?= translate('i18n_belum_dibayar') ?></span>
+            <strong class="text-danger"><?= $rp($r['sisa_tagih']) ?></strong>
+          </span>
+        <?php else: ?>
+          <strong class="<?= $r['sisa_tagih'] > 0.5 ? 'text-danger' : 'text-success' ?>"><?= $r['sisa_tagih'] > 0.5 ? $rp($r['sisa_tagih']) : translate('i18n_lunas') ?></strong>
+        <?php endif; ?>
+      </div>
       <?php if ($r['sisa_tagih'] > 0.5): ?><a href="<?= site_url('sales_order/detail/' . (int) $so->id) ?>" class="small"><?= translate('i18n_ksy_catat_bayar_di_so') ?></a><?php endif; ?>
     </div></div></div>
   </div>

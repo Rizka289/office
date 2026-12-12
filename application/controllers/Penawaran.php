@@ -886,6 +886,9 @@ class Penawaran extends MY_Controller
         return $hasil;
     }
 
+    // Pilihan jenis penjualan yang diterima dari form
+    const JENIS_PENJUALAN = ['biasa', 'konsinyasi', 'toko', 'distributor', 'pengecer'];
+
     // Pilihan masa konsinyasi (hari, dihitung sejak tanggal surat jalan)
     const MASA_KONSINYASI = [30, 45, 60];
     const MASA_KONSINYASI_DEFAULT = 60;
@@ -903,7 +906,7 @@ class Penawaran extends MY_Controller
         if ($v === null) {
             $v = $lama;
         }
-        $jenis = ($v === 'konsinyasi') ? 'konsinyasi' : 'biasa';
+        $jenis = in_array($v, self::JENIS_PENJUALAN, TRUE) ? $v : 'biasa';
         $hasil = ['jenis_penjualan' => $jenis];
 
         if ($this->db->field_exists('masa_konsinyasi', 'penawaran')) {

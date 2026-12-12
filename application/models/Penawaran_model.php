@@ -214,11 +214,38 @@ class Penawaran_model extends CI_Model
 
     // Daftar customer untuk dropdown di form tambah penawaran.
     // Catatan: nama kolom diasumsikan `id` dan `nama` — sesuaikan kalau beda.
+    // Tiap customer membawa nama SALES = nama user yang menginput customer tsb
+    // (diambil dari tabel users lewat kolom user penginput di tabel customer).
     public function get_all_customer()
     {
-        $this->db->select('id, nama');
-        $this->db->order_by('nama', 'ASC');
-        return $this->db->get('customer')->result_array();
+        $kolom_user = $this->_kolom_user_customer();
+
+        if ($kolom_user === null) {
+            $this->db->select("id, nama, '' AS sales", FALSE);
+            $this->db->order_by('nama', 'ASC');
+            return $this->db->get('customer')->result_array();
+        }
+
+        $this->db->select('c.id, c.nama, COALESCE(u.nama, \'\') AS sales', FALSE);
+        $this->db->from('customer c');
+        $this->db->join('users u', 'u.id = c.' . $kolom_user, 'left');
+        $this->db->order_by('c.nama', 'ASC');
+        return $this->db->get()->result_array();
+    }
+
+    // Cari nama kolom "user penginput" di tabel customer.
+    // Daftar kandidat di bawah; kalau nama kolom Anda beda, tambahkan di sini.
+    private function _kolom_user_customer()
+    {
+        $kandidat = ['id_user', 'user_id', 'id_penginput', 'created_by', 'dibuat_oleh', 'input_by', 'id_user_input'];
+        $ada = $this->db->list_fields('customer');
+        foreach ($kandidat as $k) {
+            if (in_array($k, $ada, TRUE)) {
+                return $k;
+            }
+        }
+        log_message('error', 'customer: kolom user penginput tidak ditemukan, nama sales tidak ditampilkan.');
+        return null;
     }
 
     // Daftar barang untuk dipilih sebagai item penawaran (pencarian di

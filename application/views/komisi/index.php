@@ -31,8 +31,8 @@ foreach ($h['bulan'] as $b) {
 }
 $persen_list = array_unique($persen_list);
 $teks_dasar = $dasar === 'omzet'
-    ? translate_or('kms_dasar_omzet', 'nilai SO (penjualan)')
-    : translate_or('kms_dasar_dibayar', 'uang yang sudah dibayar customer');
+    ? translate_or('kms_dasar_omzet_dpp', 'nilai penjualan SO (tanpa PPN)')
+    : translate_or('kms_dasar_dibayar_dpp', 'uang yang sudah dibayar customer (bagian tanpa PPN)');
 ?>
 <?php $this->load->view('komisi/_style'); ?>
 
@@ -74,7 +74,7 @@ $teks_dasar = $dasar === 'omzet'
     <div class="target-card mb-3">
       <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
         <div>
-          <div class="text-muted small"><?= translate_or('kms_penjualan_bulan', 'Penjualan bulan') ?> <?= html_escape($nama_bln($tg['bulan'])); ?></div>
+          <div class="text-muted small"><?= translate_or('kms_penjualan_bulan_dpp', 'Penjualan (tanpa PPN) bulan') ?> <?= html_escape($nama_bln($tg['bulan'])); ?></div>
           <div class="fs-4 fw-bold"><?= $rp($tg['omzet']); ?></div>
         </div>
         <div class="text-end">
@@ -111,7 +111,7 @@ $teks_dasar = $dasar === 'omzet'
         <?php if ($tarif_tetap): ?>
           <?= translate_or('kms_cara_hitung_tetap', 'Komisi =') ?> <?= $pct($tingkat[0]['persen']); ?> × <?= html_escape($teks_dasar); ?>.
         <?php else: ?>
-        <?= translate_or('kms_cara_hitung_1', 'Tingkat ditentukan dari total nilai SO per bulan. Komisi = persen tingkat ×') ?> <?= html_escape($teks_dasar); ?>
+        <?= translate_or('kms_cara_hitung_1_dpp', 'Tingkat ditentukan dari total penjualan SO per bulan (tanpa PPN). Komisi = persen tingkat ×') ?> <?= html_escape($teks_dasar); ?>
         <?= translate_or('kms_cara_hitung_2', 'pada bulan tersebut.') ?>
         <?php endif; ?>
         <?php if ($h['aturan']['khusus']): ?><span class="badge bg-light text-dark border ms-1"><?= translate_or('kms_aturan_khusus', 'aturan khusus') ?></span><?php endif; ?>
@@ -126,7 +126,7 @@ $teks_dasar = $dasar === 'omzet'
         <div class="kpi-icon bg-a"><i class="bi bi-cart-check"></i></div>
         <div>
           <div class="fw-bold fs-5"><?= $rp($h['total']['omzet']); ?></div>
-          <div class="text-muted small"><?= translate_or('kms_total_penjualan', 'Total penjualan') ?></div>
+          <div class="text-muted small"><?= translate_or('kms_total_penjualan_dpp', 'Total penjualan (tanpa PPN)') ?></div>
           <div class="text-muted small"><?= (int) $h['total']['jml_so']; ?> SO</div>
         </div>
       </div>
@@ -178,7 +178,7 @@ $teks_dasar = $dasar === 'omzet'
           <thead><tr>
             <th><?= translate_or('kms_bulan', 'Bulan') ?></th>
             <th class="text-center">SO</th>
-            <th class="text-end"><?= translate_or('kms_penjualan', 'Penjualan') ?></th>
+            <th class="text-end"><?= translate_or('kms_penjualan_dpp', 'Penjualan (tanpa PPN)') ?></th>
             <th class="text-end"><?= translate_or('kms_sudah_dibayar', 'Sudah dibayar') ?></th>
             <th class="text-center"><?= translate_or('kms_persen', 'Persen') ?></th>
             <th class="text-end"><?= translate_or('kms_komisi', 'Komisi') ?></th>
@@ -218,7 +218,8 @@ $teks_dasar = $dasar === 'omzet'
           <th><?= translate('no_so') ?></th>
           <th><?= translate('tanggal') ?></th>
           <th><?= translate('pelanggan') ?></th>
-          <th class="text-end"><?= translate_or('kms_nilai_so', 'Nilai SO') ?></th>
+          <th class="text-end"><?= translate_or('kms_penjualan_dpp', 'Penjualan (tanpa PPN)') ?></th>
+          <th class="text-end"><?= translate_or('kms_nilai_so_ppn', 'Total tagihan (+PPN)') ?></th>
           <th class="text-end"><?= translate_or('kms_sudah_dibayar', 'Sudah dibayar') ?></th>
           <th class="text-end"><?= translate_or('kms_sisa', 'Sisa') ?></th>
           <th class="text-center"><?= translate('status') ?></th>
@@ -228,7 +229,7 @@ $teks_dasar = $dasar === 'omzet'
         </tr></thead>
         <tbody>
           <?php if (!$h['so']): ?>
-            <tr class="empty"><td colspan="9"><i class="bi bi-inbox d-block fs-2 mb-1"></i><?= translate_or('kms_belum_ada_penjualan', 'Belum ada penjualan pada periode ini.') ?></td></tr>
+            <tr class="empty"><td colspan="10"><i class="bi bi-inbox d-block fs-2 mb-1"></i><?= translate_or('kms_belum_ada_penjualan', 'Belum ada penjualan pada periode ini.') ?></td></tr>
           <?php else: $no = 1; foreach ($h['so'] as $r):
               $st    = $r->status ? $r->status : 'draft';
               $badge = isset($status_badge[$st]) ? $status_badge[$st] : array('bg-secondary', ucfirst($st));
@@ -245,7 +246,8 @@ $teks_dasar = $dasar === 'omzet'
               </td>
               <td><?= $tgl($r->tanggal); ?></td>
               <td><?= html_escape($r->nama_customer); ?></td>
-              <td class="text-end"><?= $rp($r->tagihan); ?></td>
+              <td class="text-end fw-semibold"><?= $rp($r->penjualan); ?></td>
+              <td class="text-end text-muted"><?= $rp($r->tagihan); ?></td>
               <td class="text-end"><?= $rp($r->dibayar); ?></td>
               <td class="text-end <?= $sisa > 0.5 ? 'text-warning' : 'text-success'; ?>"><?= $sisa > 0.5 ? $rp($sisa) : translate_or('kms_lunas', 'Lunas'); ?></td>
               <td class="text-center"><span class="badge <?= $badge[0]; ?>"><?= html_escape($badge[1]); ?></span></td>
@@ -263,7 +265,7 @@ $teks_dasar = $dasar === 'omzet'
   <?php if ($dasar === 'dibayar'): ?>
     <div class="table-wrap mb-3">
       <h6><i class="bi bi-cash-coin me-1"></i><?= translate_or('kms_pembayaran_masuk', 'Pembayaran masuk (dasar komisi)') ?></h6>
-      <div class="px-3 pt-1 text-muted small"><?= translate_or('kms_ket_pembayaran', 'Komisi dihitung dari uang yang sudah diterima, termasuk pelunasan SO dari bulan-bulan sebelumnya.') ?></div>
+      <div class="px-3 pt-1 text-muted small"><?= translate_or('kms_ket_pembayaran_dpp', 'Komisi dihitung dari uang yang sudah diterima, hanya bagian penjualannya (PPN tidak dihitung), termasuk pelunasan SO dari bulan-bulan sebelumnya.') ?></div>
       <div class="table-responsive">
         <table class="table mb-0 align-middle">
           <thead><tr>
@@ -273,12 +275,13 @@ $teks_dasar = $dasar === 'omzet'
             <th><?= translate('pelanggan') ?></th>
             <th><?= translate_or('kms_jenis', 'Jenis') ?></th>
             <th class="text-end"><?= translate_or('kms_nominal', 'Nominal') ?></th>
+            <th class="text-end"><?= translate_or('kms_nominal_dpp', 'Dasar komisi (tanpa PPN)') ?></th>
             <th class="text-center"><?= translate_or('kms_persen', 'Persen') ?></th>
             <th class="text-end"><?= translate_or('kms_komisi', 'Komisi') ?></th>
           </tr></thead>
           <tbody>
             <?php if (!$h['bayar']): ?>
-              <tr class="empty"><td colspan="8"><i class="bi bi-inbox d-block fs-2 mb-1"></i><?= translate_or('kms_belum_ada_bayar', 'Belum ada pembayaran masuk pada periode ini.') ?></td></tr>
+              <tr class="empty"><td colspan="9"><i class="bi bi-inbox d-block fs-2 mb-1"></i><?= translate_or('kms_belum_ada_bayar', 'Belum ada pembayaran masuk pada periode ini.') ?></td></tr>
             <?php else: $no = 1; foreach ($h['bayar'] as $r): ?>
               <tr>
                 <td><?= $no++; ?></td>
@@ -286,7 +289,8 @@ $teks_dasar = $dasar === 'omzet'
                 <td class="fw-semibold"><?= html_escape($r->no_so); ?></td>
                 <td><?= html_escape($r->nama_customer); ?></td>
                 <td><span class="badge bg-light text-dark border"><?= html_escape(strtoupper((string) $r->jenis)); ?></span></td>
-                <td class="text-end"><?= $rp($r->nominal); ?></td>
+                <td class="text-end text-muted"><?= $rp($r->nominal); ?></td>
+                <td class="text-end"><?= $rp($r->nominal_dpp); ?></td>
                 <td class="text-center"><?= $pct($r->persen); ?></td>
                 <td class="text-end fw-semibold"><?= $rp($r->komisi); ?></td>
               </tr>
@@ -296,6 +300,7 @@ $teks_dasar = $dasar === 'omzet'
             <tfoot><tr>
               <td colspan="5"><?= translate_or('kms_total', 'Total') ?></td>
               <td class="text-end"><?= $rp($h['total']['diterima']); ?></td>
+              <td class="text-end"><?= $rp($h['total']['diterima_dpp']); ?></td>
               <td></td>
               <td class="text-end text-success"><?= $rp($h['total']['komisi']); ?></td>
             </tr></tfoot>

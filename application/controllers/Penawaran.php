@@ -23,7 +23,7 @@ class Penawaran extends MY_Controller
     {
         parent::__construct();
         // purchasing = admin penawaran; atasan ikut melihat & approve penawaran
-        $this->requireRole(['super_admin', 'atasan', 'staff_purchasing']);
+        $this->requireRole(['super_admin', 'atasan', 'staff_purchasing','finance']);
         $this->load->model('Penawaran_model');
         $this->load->helper('url');
     }

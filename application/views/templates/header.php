@@ -387,7 +387,7 @@
                     'label' => translate('penawaran'),
                     'icon'  => 'bi-tags',
                     'url'   => 'penawaran',
-                    'roles' => ['super_admin', 'atasan', 'staff_purchasing'],
+                    'roles' => ['super_admin', 'atasan', 'staff_purchasing','finance'],
                 ],
                 [
                     'key'   => 'sales_order',
